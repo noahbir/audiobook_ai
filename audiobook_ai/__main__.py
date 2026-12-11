@@ -1,6 +1,7 @@
 """List Source EPUB chapters and export an audiobook locally."""
 
 import argparse
+from collections.abc import Callable
 from pathlib import Path
 import subprocess
 import tempfile
@@ -9,12 +10,31 @@ import wave
 from . import Conversion, read_chapters
 
 
-def generate_speech(text: str, voice: str, target: Path) -> None:
-    subprocess.run(
-        ["espeak-ng", "-b", "1", "-v", voice, "-w", str(target), "--stdin"],
-        input=text.encode("utf-8"),
-        check=True,
-    )
+QWEN_MODEL = "mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit"
+
+
+def load_qwen_speech() -> Callable[[str, str, Path], None]:
+    try:
+        from mlx_audio.audio_io import write
+        from mlx_audio.tts.utils import load_model
+    except ImportError as exc:
+        raise ValueError(
+            "Qwen3-TTS requires MLX Audio. Activate your Python environment and run "
+            "python -m pip install -r requirements.txt."
+        ) from exc
+
+    model = load_model(QWEN_MODEL)
+
+    def generate(text: str, voice: str, target: Path) -> None:
+        results = list(model.generate_custom_voice(
+            text, speaker=voice.strip().lower(), language="English", stream=False,
+        ))
+        if len(results) != 1:
+            raise ValueError("Qwen3-TTS did not return one complete recording for the passage.")
+        result = results[0]
+        write(target, result.audio, result.sample_rate)
+
+    return generate
 
 
 class WhisperTranscriber:
@@ -51,7 +71,7 @@ def main() -> None:
     convert.add_argument("source", type=Path)
     convert.add_argument("output", type=Path)
     convert.add_argument("--chapters", required=True, type=int, nargs="+", metavar="NUMBER")
-    convert.add_argument("--voice", required=True, help="Approve this eSpeak NG narrator voice.")
+    convert.add_argument("--voice", required=True, help="Approve a Qwen3-TTS preset voice (e.g. Ryan or Aiden).")
     checks = convert.add_mutually_exclusive_group(required=True)
     checks.add_argument("--whisper-model", type=Path, help="Check each passage using this model.")
     checks.add_argument("--skip-transcript-check", action="store_true", help="Export without running Whisper.")
@@ -67,13 +87,13 @@ def main() -> None:
         if args.output.suffix.lower() != ".mp3":
             raise ValueError("The output filename must end in .mp3.")
         transcribe = WhisperTranscriber(args.whisper_model).transcribe if args.whisper_model else None
-        print("Generating audiobook with synthetic narration.", flush=True)
         with tempfile.TemporaryDirectory(dir=args.output.parent) as directory:
             conversion = Conversion(chapters, args.chapters, args.voice, Path(directory))
-            conversion.render(generate_speech, transcribe)
+            print("Loading local Qwen3-TTS and generating narration.", flush=True)
+            conversion.render(load_qwen_speech(), transcribe)
             conversion.export(args.output, require_transcript_check=not args.skip_transcript_check)
         print(f"Exported {args.output}")
-    except (OSError, ValueError, wave.Error, subprocess.CalledProcessError) as exc:
+    except (OSError, RuntimeError, ValueError, wave.Error, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"{parser.prog}: {exc}\n")
 
 

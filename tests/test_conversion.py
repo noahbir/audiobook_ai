@@ -2,12 +2,16 @@ import math
 from pathlib import Path
 import struct
 import subprocess
+import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, call, patch
 import wave
 from zipfile import ZipFile
 
 from audiobook_ai import Conversion, ExportBlocked, read_chapters
+from audiobook_ai.__main__ import main
 
 
 def write_epub(path: Path) -> None:
@@ -162,6 +166,37 @@ class ConversionTest(unittest.TestCase):
         with self.assertRaises(ExportBlocked):
             conversion.export(self.output)
         conversion.export(self.output, require_transcript_check=False)
+        subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-i", str(self.output), "-f", "null", "-"],
+                       check=True)
+
+    def test_cli_loads_qwen_once_and_exports_selected_passages(self) -> None:
+        speech = Speech([])
+
+        def write_wav(target: Path, text: str, sample_rate: int) -> None:
+            self.assertEqual(sample_rate, 24000)
+            speech.generate(text, "ryan", target)
+
+        model = Mock()
+        model.generate_custom_voice.side_effect = lambda text, **kwargs: iter(
+            [SimpleNamespace(audio=text, sample_rate=24000)]
+        )
+        load = Mock(return_value=model)
+        modules = {
+            "mlx_audio.audio_io": SimpleNamespace(write=write_wav),
+            "mlx_audio.tts.utils": SimpleNamespace(load_model=load),
+        }
+        args = [
+            "audiobook_ai", "convert", str(self.epub), str(self.output),
+            "--chapters", "1", "--voice", "Ryan", "--skip-transcript-check",
+        ]
+        with patch.dict(sys.modules, modules), patch.object(sys, "argv", args):
+            main()
+
+        load.assert_called_once_with("mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit")
+        self.assertEqual(model.generate_custom_voice.call_args_list, [
+            call(text, speaker="ryan", language="English", stream=False)
+            for text in ("Chapter one", "Doctor Vale counted twelve steps.", "“Come in,” she said.")
+        ])
         subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-i", str(self.output), "-f", "null", "-"],
                        check=True)
 
