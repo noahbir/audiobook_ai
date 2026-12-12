@@ -1,40 +1,16 @@
 """List Source EPUB chapters and export an audiobook locally."""
 
 import argparse
-from collections.abc import Callable
 from pathlib import Path
 import subprocess
 import tempfile
 import wave
 
 from . import Conversion, read_chapters
+from .tts import load_cuda_speech, load_mlx_speech
 
 
-QWEN_MODEL = "mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit"
-
-
-def load_qwen_speech() -> Callable[[str, str, Path], None]:
-    try:
-        from mlx_audio.audio_io import write
-        from mlx_audio.tts.utils import load_model
-    except ImportError as exc:
-        raise ValueError(
-            "Qwen3-TTS requires MLX Audio. Activate your Python environment and run "
-            "python -m pip install -r requirements.txt."
-        ) from exc
-
-    model = load_model(QWEN_MODEL)
-
-    def generate(text: str, voice: str, target: Path) -> None:
-        results = list(model.generate_custom_voice(
-            text, speaker=voice.strip().lower(), language="English", stream=False,
-        ))
-        if len(results) != 1:
-            raise ValueError("Qwen3-TTS did not return one complete recording for the passage.")
-        result = results[0]
-        write(target, result.audio, result.sample_rate)
-
-    return generate
+SPEECH_BACKENDS = {"mlx": load_mlx_speech, "cuda": load_cuda_speech}
 
 
 class WhisperTranscriber:
@@ -72,6 +48,10 @@ def main() -> None:
     convert.add_argument("output", type=Path)
     convert.add_argument("--chapters", required=True, type=int, nargs="+", metavar="NUMBER")
     convert.add_argument("--voice", required=True, help="Approve a Qwen3-TTS preset voice (e.g. Ryan or Aiden).")
+    convert.add_argument(
+        "--backend", choices=SPEECH_BACKENDS, default="mlx",
+        help="Run Qwen3-TTS with MLX (default for Apple Silicon) or CUDA (NVIDIA GPU).",
+    )
     checks = convert.add_mutually_exclusive_group(required=True)
     checks.add_argument("--whisper-model", type=Path, help="Check each passage using this model.")
     checks.add_argument("--skip-transcript-check", action="store_true", help="Export without running Whisper.")
@@ -89,8 +69,8 @@ def main() -> None:
         transcribe = WhisperTranscriber(args.whisper_model).transcribe if args.whisper_model else None
         with tempfile.TemporaryDirectory(dir=args.output.parent) as directory:
             conversion = Conversion(chapters, args.chapters, args.voice, Path(directory))
-            print("Loading local Qwen3-TTS and generating narration.", flush=True)
-            conversion.render(load_qwen_speech(), transcribe)
+            print(f"Loading local Qwen3-TTS with the {args.backend} backend.", flush=True)
+            conversion.render(SPEECH_BACKENDS[args.backend](), transcribe)
             conversion.export(args.output, require_transcript_check=not args.skip_transcript_check)
         print(f"Exported {args.output}")
     except (OSError, RuntimeError, ValueError, wave.Error, subprocess.CalledProcessError) as exc:

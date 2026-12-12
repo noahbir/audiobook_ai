@@ -1,18 +1,40 @@
 # Audiobook AI
 
-Turn selected chapters from an English EPUB into an MP3 for private listening. The CLI runs Qwen3-TTS locally through MLX Audio and supports optional transcription.
+Turn selected chapters from an English EPUB into an MP3 for private listening. The CLI runs Qwen3-TTS locally and supports optional transcription.
 
-Use native Python 3.11 or newer and FFmpeg with `libmp3lame`. The CLI uses the 4-bit Qwen3-TTS 0.6B CustomVoice checkpoint. The first conversion downloads the model from Hugging Face. Once it’s cached, you can set `HF_HUB_OFFLINE=1` to run offline. [Checkpoint](https://huggingface.co/mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit)
+Install FFmpeg with `libmp3lame`. The first conversion with each backend downloads its Qwen3-TTS 0.6B CustomVoice checkpoint from Hugging Face. Once it’s cached, you can set `HF_HUB_OFFLINE=1` to run offline. [MLX checkpoint](https://huggingface.co/mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit) · [CUDA checkpoint](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice)
 
-## Set up on macOS
+## Set up on Apple Silicon
 
-Use macOS 14 or newer with native arm64 Python. [MLX installation requirements](https://ml-explore.github.io/mlx/build/html/install.html)
+Use macOS 14 or newer with native arm64 Python 3.11 or newer. Select `--backend mlx` (the default). [MLX installation requirements](https://ml-explore.github.io/mlx/build/html/install.html)
 
 ```sh
 brew install python@3.12 ffmpeg
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
+```
+
+## Set up on an NVIDIA PC
+
+On Linux, install FFmpeg and use an NVIDIA driver that detects your GPU in `nvidia-smi`. On Windows, you can use the same Linux commands in WSL 2 with the NVIDIA Windows driver. [NVIDIA WSL setup](https://docs.nvidia.com/cuda/wsl-user-guide/index.html)
+
+Create a Python 3.12 environment with `uv`, then install the CUDA 12.8 PyTorch wheels and Qwen3-TTS. [PyTorch wheel instructions](https://pytorch.org/get-started/previous-versions/) · [Qwen3-TTS setup](https://github.com/QwenLM/Qwen3-TTS#environment-setup)
+
+```sh
+nvidia-smi
+uv venv --python 3.12 --seed .venv-cuda
+source .venv-cuda/bin/activate
+python -m pip install torch==2.10.0 torchaudio==2.10.0 --index-url https://download.pytorch.org/whl/cu128
+python -m pip install -r requirements-cuda.txt
+python -c "import torch; print(torch.cuda.get_device_name(0))"
+```
+
+Try a conversion with the example EPUB. Use `--backend cuda` on the PC and `--backend mlx` on Apple Silicon.
+
+```sh
+python -m audiobook_ai convert example_data/alice-in-wonderland-chapter-1.epub alice.mp3 \
+  --chapters 1 --voice Ryan --backend cuda --skip-transcript-check
 ```
 
 ## Set up on Asahi Linux
@@ -44,7 +66,7 @@ python -m audiobook_ai convert book.epub book.mp3 \
 
 The chapter list uses linear XHTML spine entries, EPUB 3 chapter markup, and top-level EPUB 3 table-of-contents anchors. Each passage is synthesized as a WAV. With `--whisper-model`, each passage is transcribed independently. Word comparison ignores case and punctuation and expands common English titles and decimal numbers. If a transcript is missing or the words differ, checked conversion reports the affected passage numbers and exits without publishing an MP3.
 
-Run the workflow tests with Python and FFmpeg. The tests stub the TTS model and can run without Apple Silicon.
+Run the workflow tests with Python and FFmpeg. The tests stub the TTS backends and can run without a GPU.
 
 ```sh
 python3 -m unittest discover -s tests -v

@@ -200,6 +200,64 @@ class ConversionTest(unittest.TestCase):
         subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-i", str(self.output), "-f", "null", "-"],
                        check=True)
 
+    def test_cli_loads_cuda_qwen_once_and_exports_selected_passages(self) -> None:
+        speech = Speech([])
+
+        def write_wav(target: Path, text: str, sample_rate: int, *, subtype: str) -> None:
+            self.assertEqual(sample_rate, 24000)
+            self.assertEqual(subtype, "PCM_16")
+            speech.generate(text, "aiden", target)
+
+        model = Mock()
+        model.generate_custom_voice.side_effect = lambda *, text, **kwargs: ([text], 24000)
+        load = Mock(return_value=model)
+        cuda = SimpleNamespace(
+            is_available=Mock(return_value=True),
+            is_bf16_supported=Mock(return_value=True),
+        )
+        bfloat16 = object()
+        modules = {
+            "torch": SimpleNamespace(cuda=cuda, bfloat16=bfloat16),
+            "qwen_tts": SimpleNamespace(Qwen3TTSModel=SimpleNamespace(from_pretrained=load)),
+            "soundfile": SimpleNamespace(write=write_wav),
+        }
+        args = [
+            "audiobook_ai", "convert", str(self.epub), str(self.output),
+            "--chapters", "1", "--voice", "Aiden", "--backend", "cuda", "--skip-transcript-check",
+        ]
+        with patch.dict(sys.modules, modules), patch.object(sys, "argv", args):
+            main()
+
+        load.assert_called_once_with(
+            "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice", device_map="cuda:0",
+            dtype=bfloat16, attn_implementation="eager",
+        )
+        self.assertEqual(model.generate_custom_voice.call_args_list, [
+            call(text=text, speaker="aiden", language="English", non_streaming_mode=True)
+            for text in ("Chapter one", "Doctor Vale counted twelve steps.", "“Come in,” she said.")
+        ])
+        subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-i", str(self.output), "-f", "null", "-"],
+                       check=True)
+
+    def test_cli_reports_unavailable_cuda_before_loading_model(self) -> None:
+        args = [
+            "audiobook_ai", "convert", str(self.epub), str(self.output),
+            "--chapters", "1", "--voice", "Aiden", "--backend", "cuda", "--skip-transcript-check",
+        ]
+        modules = {
+            "torch": SimpleNamespace(cuda=SimpleNamespace(is_available=lambda: False)),
+            "qwen_tts": None,
+        }
+        with (
+            patch.dict(sys.modules, modules), patch.object(sys, "argv", args),
+            patch.object(sys.stderr, "write") as stderr, self.assertRaises(SystemExit) as error,
+        ):
+            main()
+
+        self.assertEqual(error.exception.code, 1)
+        self.assertIn("PyTorch cannot access a CUDA GPU", stderr.call_args.args[0])
+        self.assertFalse(self.output.exists())
+
 
 if __name__ == "__main__":
     unittest.main()
