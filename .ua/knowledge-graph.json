@@ -1,0 +1,2112 @@
+{
+  "version": "1.0.0",
+  "project": {
+    "name": "audiobook_ai",
+    "languages": [
+      "epub",
+      "markdown",
+      "python",
+      "txt"
+    ],
+    "frameworks": [
+      "MLX Audio"
+    ],
+    "description": "A Python command-line tool that converts selected English EPUB chapters to MP3 using local Qwen3-TTS, with optional passage-by-passage transcript checks.",
+    "analyzedAt": "2026-12-11T12:33:11.571Z",
+    "gitCommitHash": "8ab99b2e110ec9e1d77eab911657e00cc1788f6a"
+  },
+  "nodes": [
+    {
+      "id": "file:audiobook_ai/__init__.py",
+      "type": "file",
+      "name": "__init__.py",
+      "filePath": "audiobook_ai/__init__.py",
+      "summary": "Exposes Conversion, ExportBlocked, and read_chapters as the public Python API.",
+      "tags": [
+        "entry-point",
+        "public-api",
+        "re-exports",
+        "tested"
+      ],
+      "complexity": "simple",
+      "languageNotes": "The explicit import aliases mark re-exports for type checkers and keep callers independent of the implementation modules."
+    },
+    {
+      "id": "file:audiobook_ai/__main__.py",
+      "type": "file",
+      "name": "__main__.py",
+      "filePath": "audiobook_ai/__main__.py",
+      "summary": "Implements the chapter-listing and MP3 conversion commands. It adapts local Qwen3-TTS and optional Whisper transcription to the conversion workflow.",
+      "tags": [
+        "entry-point",
+        "cli",
+        "text-to-speech",
+        "transcription",
+        "tested"
+      ],
+      "complexity": "moderate",
+      "languageNotes": "The Qwen adapter returns a closure over the loaded model so the workflow can reuse it for every narration passage."
+    },
+    {
+      "id": "file:tests/test_conversion.py",
+      "type": "file",
+      "name": "test_conversion.py",
+      "filePath": "tests/test_conversion.py",
+      "summary": "Builds an EPUB and uses deterministic audio stubs to verify chapter order, transcript checks, output preservation, and the CLI’s Qwen model setup. FFmpeg decodes the resulting MP3 during assertions.",
+      "tags": [
+        "test",
+        "epub-fixture",
+        "audio-validation",
+        "unittest"
+      ],
+      "complexity": "moderate",
+      "languageNotes": "The CLI test patches sys.modules and sys.argv so it can exercise the real entry point with a local substitute for MLX Audio."
+    },
+    {
+      "id": "function:audiobook_ai/__main__.py:load_qwen_speech",
+      "type": "function",
+      "name": "load_qwen_speech",
+      "filePath": "audiobook_ai/__main__.py",
+      "summary": "Loads the pinned Qwen3-TTS checkpoint once and returns a passage synthesizer that lowercases the preset voice, requests English audio, and writes the single generated result to WAV.",
+      "tags": [
+        "text-to-speech",
+        "model-loading",
+        "callback"
+      ],
+      "complexity": "moderate",
+      "lineRange": [
+        16,
+        37
+      ]
+    },
+    {
+      "id": "function:audiobook_ai/__main__.py:main",
+      "type": "function",
+      "name": "main",
+      "filePath": "audiobook_ai/__main__.py",
+      "summary": "Parses the chapters and convert commands, then either prints the chapter list or runs conversion in a temporary workspace with the requested transcript policy.",
+      "tags": [
+        "cli",
+        "argument-parsing",
+        "orchestration"
+      ],
+      "complexity": "moderate",
+      "lineRange": [
+        65,
+        97
+      ]
+    },
+    {
+      "id": "class:audiobook_ai/__main__.py:WhisperTranscriber",
+      "type": "class",
+      "name": "WhisperTranscriber",
+      "filePath": "audiobook_ai/__main__.py",
+      "summary": "Validates and remembers a local Whisper model path, then provides a passage transcription callback backed by FFmpeg and whisper-cli.",
+      "tags": [
+        "transcription",
+        "whisper",
+        "ffmpeg"
+      ],
+      "complexity": "moderate",
+      "lineRange": [
+        40,
+        62
+      ]
+    },
+    {
+      "id": "function:audiobook_ai/__main__.py:WhisperTranscriber.transcribe",
+      "type": "function",
+      "name": "transcribe",
+      "filePath": "audiobook_ai/__main__.py",
+      "summary": "Makes a temporary 16 kHz mono PCM WAV, runs whisper-cli for English text, and returns the stripped transcript when the command produced one.",
+      "tags": [
+        "transcription",
+        "audio-resampling",
+        "subprocess"
+      ],
+      "complexity": "moderate",
+      "lineRange": [
+        46,
+        62
+      ]
+    },
+    {
+      "id": "function:tests/test_conversion.py:write_epub",
+      "type": "function",
+      "name": "write_epub",
+      "filePath": "tests/test_conversion.py",
+      "summary": "Creates a synthetic EPUB with a non-linear spine item, encoded URLs, inline markup, ancillary text, and multiple chapter anchors in one XHTML document.",
+      "tags": [
+        "test-fixture",
+        "epub",
+        "zip"
+      ],
+      "complexity": "moderate",
+      "lineRange": [
+        17,
+        61
+      ]
+    },
+    {
+      "id": "class:tests/test_conversion.py:Speech",
+      "type": "class",
+      "name": "Speech",
+      "filePath": "tests/test_conversion.py",
+      "summary": "Produces identifiable WAV tones in place of synthesized speech, records generation requests, and returns scripted transcripts after checking WAV length.",
+      "tags": [
+        "test-double",
+        "wav",
+        "transcription"
+      ],
+      "complexity": "simple",
+      "lineRange": [
+        75,
+        93
+      ]
+    },
+    {
+      "id": "class:tests/test_conversion.py:ConversionTest",
+      "type": "class",
+      "name": "ConversionTest",
+      "filePath": "tests/test_conversion.py",
+      "summary": "Exercises chapter extraction, passage ordering, transcript gating, MP3 export, and CLI model reuse in isolated temporary workspaces.",
+      "tags": [
+        "unittest",
+        "end-to-end-test",
+        "mp3"
+      ],
+      "complexity": "moderate",
+      "lineRange": [
+        96,
+        201
+      ]
+    },
+    {
+      "id": "function:tests/test_conversion.py:ConversionTest.test_checks_selected_chapters_and_exports_in_spine_order",
+      "type": "function",
+      "name": "test_checks_selected_chapters_and_exports_in_spine_order",
+      "filePath": "tests/test_conversion.py",
+      "summary": "Verifies that narration follows EPUB spine order across reordered chapter selections, then decodes the MP3 and checks each passage’s tone frequency.",
+      "tags": [
+        "test",
+        "reading-order",
+        "audio-validation"
+      ],
+      "complexity": "moderate",
+      "lineRange": [
+        105,
+        131
+      ]
+    },
+    {
+      "id": "function:tests/test_conversion.py:ConversionTest.test_export_requires_every_check_and_preserves_existing_file",
+      "type": "function",
+      "name": "test_export_requires_every_check_and_preserves_existing_file",
+      "filePath": "tests/test_conversion.py",
+      "summary": "Exercises missing, empty, truncated, inserted, and changed transcript words and verifies that failed checked exports leave an existing MP3 untouched.",
+      "tags": [
+        "test",
+        "transcript-check",
+        "output-preservation"
+      ],
+      "complexity": "moderate",
+      "lineRange": [
+        133,
+        155
+      ]
+    },
+    {
+      "id": "function:tests/test_conversion.py:ConversionTest.test_exports_unchecked_audio_only_when_explicitly_requested",
+      "type": "function",
+      "name": "test_exports_unchecked_audio_only_when_explicitly_requested",
+      "filePath": "tests/test_conversion.py",
+      "summary": "Verifies that unchecked export still requires rendered audio and that an explicit opt-out allows a playable MP3 without transcripts.",
+      "tags": [
+        "test",
+        "unchecked-export",
+        "audio-validation"
+      ],
+      "complexity": "moderate",
+      "lineRange": [
+        157,
+        170
+      ]
+    },
+    {
+      "id": "function:tests/test_conversion.py:ConversionTest.test_cli_loads_qwen_once_and_exports_selected_passages",
+      "type": "function",
+      "name": "test_cli_loads_qwen_once_and_exports_selected_passages",
+      "filePath": "tests/test_conversion.py",
+      "summary": "Substitutes MLX Audio and command-line arguments to verify a single model load, one generation per selected passage, and a decodable MP3.",
+      "tags": [
+        "test",
+        "cli",
+        "model-loading"
+      ],
+      "complexity": "moderate",
+      "lineRange": [
+        172,
+        201
+      ]
+    },
+    {
+      "id": "file:audiobook_ai/conversion.py",
+      "type": "file",
+      "name": "conversion.py",
+      "filePath": "audiobook_ai/conversion.py",
+      "summary": "Plans passages from selected chapters, synthesizes one WAV per passage, and checks transcripts when enabled. Export gates the final MP3 on complete audio and any required checks before publishing it.",
+      "tags": [
+        "passage-planning",
+        "speech-synthesis",
+        "transcript-check",
+        "mp3-export",
+        "tested"
+      ],
+      "complexity": "moderate",
+      "lineRange": [
+        1,
+        129
+      ],
+      "languageNotes": "The generation and transcription callables let the conversion workflow run against either the CLI adapters or test doubles."
+    },
+    {
+      "id": "file:audiobook_ai/epub.py",
+      "type": "file",
+      "name": "epub.py",
+      "filePath": "audiobook_ai/epub.py",
+      "summary": "Reads the EPUB package manifest and linear XHTML spine, finds chapter boundaries from markup and top-level navigation anchors, and extracts ordered text blocks while skipping ancillary content.",
+      "tags": [
+        "epub-parser",
+        "chapter-selection",
+        "source-text",
+        "xhtml",
+        "tested"
+      ],
+      "complexity": "moderate",
+      "lineRange": [
+        1,
+        140
+      ]
+    },
+    {
+      "id": "file:audiobook_ai/speech.py",
+      "type": "file",
+      "name": "speech.py",
+      "filePath": "audiobook_ai/speech.py",
+      "summary": "Expands common English titles and numbers into expected speech and tokenizes transcripts for word comparison. The same text expansions are applied on both sides of the comparison.",
+      "tags": [
+        "english",
+        "text-normalization",
+        "transcript-check",
+        "number-expansion",
+        "tested"
+      ],
+      "complexity": "moderate",
+      "lineRange": [
+        1,
+        62
+      ]
+    },
+    {
+      "id": "class:audiobook_ai/conversion.py:Passage",
+      "type": "class",
+      "name": "Passage",
+      "filePath": "audiobook_ai/conversion.py",
+      "summary": "Stores the chapter number, original text of the passage, and separately derived expected speech.",
+      "tags": [
+        "data-model",
+        "narration-passage",
+        "source-text"
+      ],
+      "complexity": "simple",
+      "lineRange": [
+        15,
+        18
+      ]
+    },
+    {
+      "id": "class:audiobook_ai/conversion.py:Take",
+      "type": "class",
+      "name": "Take",
+      "filePath": "audiobook_ai/conversion.py",
+      "summary": "Records the transcript and check outcome for one generated passage recording. Conversion tracks the WAV path alongside each take.",
+      "tags": [
+        "data-model",
+        "narration-take",
+        "transcript-check"
+      ],
+      "complexity": "simple",
+      "lineRange": [
+        22,
+        24
+      ]
+    },
+    {
+      "id": "class:audiobook_ai/conversion.py:ExportBlocked",
+      "type": "class",
+      "name": "ExportBlocked",
+      "filePath": "audiobook_ai/conversion.py",
+      "summary": "Signals that one or more selected passages lack a recording eligible for MP3 export.",
+      "tags": [
+        "exception",
+        "export-gate",
+        "transcript-check"
+      ],
+      "complexity": "simple",
+      "lineRange": [
+        27,
+        28
+      ]
+    },
+    {
+      "id": "function:audiobook_ai/conversion.py:_passage_text",
+      "type": "function",
+      "name": "_passage_text",
+      "filePath": "audiobook_ai/conversion.py",
+      "summary": "Yields narration-sized chunks by splitting long blocks at spaces while keeping short paragraphs and headings intact.",
+      "tags": [
+        "passage-planning",
+        "text-splitting",
+        "narration"
+      ],
+      "complexity": "simple",
+      "lineRange": [
+        31,
+        41
+      ]
+    },
+    {
+      "id": "class:audiobook_ai/conversion.py:Conversion",
+      "type": "class",
+      "name": "Conversion",
+      "filePath": "audiobook_ai/conversion.py",
+      "summary": "Owns selected passages and generated takes, prepares each recording, and publishes a single MP3 after the export gate clears.",
+      "tags": [
+        "workflow",
+        "speech-synthesis",
+        "transcript-check",
+        "mp3-export"
+      ],
+      "complexity": "moderate",
+      "lineRange": [
+        44,
+        129
+      ]
+    },
+    {
+      "id": "function:audiobook_ai/conversion.py:Conversion.__init__",
+      "type": "function",
+      "name": "Conversion.__init__",
+      "filePath": "audiobook_ai/conversion.py",
+      "summary": "Validates chapter selections and the narrator voice, then plans passages in EPUB order and derives expected speech for each passage after splitting long source blocks.",
+      "tags": [
+        "validation",
+        "passage-planning",
+        "chapter-selection"
+      ],
+      "complexity": "moderate",
+      "lineRange": [
+        45,
+        63
+      ]
+    },
+    {
+      "id": "function:audiobook_ai/conversion.py:Conversion.passages",
+      "type": "function",
+      "name": "Conversion.passages",
+      "filePath": "audiobook_ai/conversion.py",
+      "summary": "Exposes the immutable sequence of planned passages in narration order.",
+      "tags": [
+        "narration-passage",
+        "property",
+        "reading-order"
+      ],
+      "complexity": "simple",
+      "lineRange": [
+        66,
+        67
+      ]
+    },
+    {
+      "id": "function:audiobook_ai/conversion.py:Conversion.takes",
+      "type": "function",
+      "name": "Conversion.takes",
+      "filePath": "audiobook_ai/conversion.py",
+      "summary": "Returns the recorded take results while keeping workspace WAV paths internal.",
+      "tags": [
+        "narration-take",
+        "property",
+        "transcript-check"
+      ],
+      "complexity": "simple",
+      "lineRange": [
+        70,
+        71
+      ]
+    },
+    {
+      "id": "function:audiobook_ai/conversion.py:Conversion.render",
+      "type": "function",
+      "name": "Conversion.render",
+      "filePath": "audiobook_ai/conversion.py",
+      "summary": "Renders one non-empty WAV per passage through an injected generator. When a transcriber is supplied, compares normalized words to determine whether each take passes.",
+      "tags": [
+        "speech-synthesis",
+        "wav",
+        "transcript-check"
+      ],
+      "complexity": "moderate",
+      "lineRange": [
+        73,
+        98
+      ]
+    },
+    {
+      "id": "function:audiobook_ai/conversion.py:Conversion.export",
+      "type": "function",
+      "name": "Conversion.export",
+      "filePath": "audiobook_ai/conversion.py",
+      "summary": "Rejects incomplete audio and, by default, uncleared transcript checks. Uses FFmpeg to normalize each WAV to a shared PCM format, encodes the combined track, and replaces the destination only after success.",
+      "tags": [
+        "mp3-export",
+        "ffmpeg",
+        "export-gate",
+        "atomic-write"
+      ],
+      "complexity": "moderate",
+      "lineRange": [
+        100,
+        129
+      ]
+    },
+    {
+      "id": "class:audiobook_ai/epub.py:Chapter",
+      "type": "class",
+      "name": "Chapter",
+      "filePath": "audiobook_ai/epub.py",
+      "summary": "Holds a selectable chapter's assigned number, display title, and ordered blocks of narration text.",
+      "tags": [
+        "data-model",
+        "chapter-selection",
+        "source-text"
+      ],
+      "complexity": "simple",
+      "lineRange": [
+        25,
+        28
+      ]
+    },
+    {
+      "id": "function:audiobook_ai/epub.py:_ancillary",
+      "type": "function",
+      "name": "_ancillary",
+      "filePath": "audiobook_ai/epub.py",
+      "summary": "Identifies XHTML elements to omit using their tag, EPUB type, ARIA role, or hidden state.",
+      "tags": [
+        "xhtml",
+        "filtering",
+        "source-text"
+      ],
+      "complexity": "simple",
+      "lineRange": [
+        35,
+        45
+      ]
+    },
+    {
+      "id": "function:audiobook_ai/epub.py:_document_chapters",
+      "type": "function",
+      "name": "_document_chapters",
+      "filePath": "audiobook_ai/epub.py",
+      "summary": "Walks the XHTML body in document order, preserves inline text and tails, and splits chapter groups at chapter markup or recognized navigation anchors.",
+      "tags": [
+        "xhtml",
+        "chapter-boundaries",
+        "source-text"
+      ],
+      "complexity": "moderate",
+      "lineRange": [
+        48,
+        80
+      ]
+    },
+    {
+      "id": "function:audiobook_ai/epub.py:_member",
+      "type": "function",
+      "name": "_member",
+      "filePath": "audiobook_ai/epub.py",
+      "summary": "Resolves an EPUB reference against its containing archive member and rejects URLs with a scheme, host, or absolute path.",
+      "tags": [
+        "epub-parser",
+        "archive-path",
+        "url-resolution"
+      ],
+      "complexity": "simple",
+      "lineRange": [
+        83,
+        87
+      ]
+    },
+    {
+      "id": "function:audiobook_ai/epub.py:_chapter_anchors",
+      "type": "function",
+      "name": "_chapter_anchors",
+      "filePath": "audiobook_ai/epub.py",
+      "summary": "Reads EPUB navigation documents and indexes top-level table-of-contents fragments by the XHTML member they target.",
+      "tags": [
+        "epub-parser",
+        "navigation",
+        "chapter-boundaries"
+      ],
+      "complexity": "simple",
+      "lineRange": [
+        90,
+        105
+      ]
+    },
+    {
+      "id": "function:audiobook_ai/epub.py:read_chapters",
+      "type": "function",
+      "name": "read_chapters",
+      "filePath": "audiobook_ai/epub.py",
+      "summary": "Opens an EPUB and walks its linear XHTML spine in reading order. Builds numbered chapters, uses their first heading as the title when present, and reports malformed or empty inputs.",
+      "tags": [
+        "epub-parser",
+        "spine-order",
+        "chapter-selection",
+        "validation"
+      ],
+      "complexity": "moderate",
+      "lineRange": [
+        108,
+        140
+      ]
+    },
+    {
+      "id": "function:audiobook_ai/speech.py:_integer",
+      "type": "function",
+      "name": "_integer",
+      "filePath": "audiobook_ai/speech.py",
+      "summary": "Recursively spells a nonnegative integer using English number names, tens, and magnitude scales.",
+      "tags": [
+        "english",
+        "integer-formatting",
+        "recursion"
+      ],
+      "complexity": "simple",
+      "lineRange": [
+        25,
+        36
+      ]
+    },
+    {
+      "id": "function:audiobook_ai/speech.py:_number",
+      "type": "function",
+      "name": "_number",
+      "filePath": "audiobook_ai/speech.py",
+      "summary": "Converts a matched number into speech, including signs, grouping separators, decimals, and digit-by-digit readings for long or zero-prefixed values.",
+      "tags": [
+        "english",
+        "number-expansion",
+        "decimals"
+      ],
+      "complexity": "simple",
+      "lineRange": [
+        39,
+        49
+      ]
+    },
+    {
+      "id": "function:audiobook_ai/speech.py:expected_speech",
+      "type": "function",
+      "name": "expected_speech",
+      "filePath": "audiobook_ai/speech.py",
+      "summary": "Expands selected English honorifics and numeric expressions to produce the words passed to speech synthesis.",
+      "tags": [
+        "english",
+        "abbreviation-expansion",
+        "number-expansion"
+      ],
+      "complexity": "simple",
+      "lineRange": [
+        52,
+        57
+      ]
+    },
+    {
+      "id": "function:audiobook_ai/speech.py:spoken_words",
+      "type": "function",
+      "name": "spoken_words",
+      "filePath": "audiobook_ai/speech.py",
+      "summary": "Normalizes Unicode, case, and apostrophes, applies expected-speech expansions, and returns word tokens for transcript comparison.",
+      "tags": [
+        "transcript-check",
+        "text-normalization",
+        "tokenization"
+      ],
+      "complexity": "simple",
+      "lineRange": [
+        60,
+        62
+      ]
+    },
+    {
+      "id": "document:.scratch/audiobook-conversion/issues/01-export-checked-audiobook.md",
+      "type": "document",
+      "name": "01-export-checked-audiobook.md",
+      "filePath": ".scratch/audiobook-conversion/issues/01-export-checked-audiobook.md",
+      "summary": "Defines acceptance criteria for selecting EPUB chapters, generating lossless narrator takes, verifying their transcripts, and exporting ordered MP3 audio only when all checks clear.",
+      "tags": [
+        "planning",
+        "checked-export",
+        "transcript-check",
+        "source-order"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "document:.scratch/audiobook-conversion/issues/02-approve-voice-cast.md",
+      "type": "document",
+      "name": "02-approve-voice-cast.md",
+      "filePath": ".scratch/audiobook-conversion/issues/02-approve-voice-cast.md",
+      "summary": "Proposes approving a narrator and recurring character voices before generation, then applying those assignments across chapter and dialogue boundaries while preserving source text.",
+      "tags": [
+        "planning",
+        "voice-cast",
+        "speaker-assignment",
+        "narration"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "document:.scratch/audiobook-conversion/issues/03-retry-and-review-takes.md",
+      "type": "document",
+      "name": "03-retry-and-review-takes.md",
+      "filePath": ".scratch/audiobook-conversion/issues/03-retry-and-review-takes.md",
+      "summary": "Proposes retrying individual passages after transcript mismatches, presenting persistent flags for listening and approval, and providing a preview while reviews remain open.",
+      "tags": [
+        "planning",
+        "retries",
+        "passage-review",
+        "preview"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "document:.scratch/audiobook-conversion/issues/04-review-unresolved-speakers.md",
+      "type": "document",
+      "name": "04-review-unresolved-speakers.md",
+      "filePath": ".scratch/audiobook-conversion/issues/04-review-unresolved-speakers.md",
+      "summary": "Proposes flagging dialogue with unresolved speakers for listening review and holding final export until the listener resolves the assignment or approves the take.",
+      "tags": [
+        "planning",
+        "speaker-assignment",
+        "passage-review",
+        "preview"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "document:.scratch/audiobook-conversion/issues/05-resume-conversion.md",
+      "type": "document",
+      "name": "05-resume-conversion.md",
+      "filePath": ".scratch/audiobook-conversion/issues/05-resume-conversion.md",
+      "summary": "Proposes reopening a conversion with persisted analysis, voice assignments, takes, transcripts, and review decisions so generation can resume at a passage boundary.",
+      "tags": [
+        "planning",
+        "resume",
+        "persistence",
+        "passage-boundaries"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "document:.scratch/audiobook-conversion/issues/06-regenerate-after-voice-change.md",
+      "type": "document",
+      "name": "06-regenerate-after-voice-change.md",
+      "filePath": ".scratch/audiobook-conversion/issues/06-regenerate-after-voice-change.md",
+      "summary": "Proposes rerendering and checking passages affected by a changed voice while reusing unaffected recordings and approvals.",
+      "tags": [
+        "planning",
+        "voice-cast",
+        "selective-regeneration",
+        "take-approval"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "document:.scratch/audiobook-conversion/issues/07-adjust-mastering.md",
+      "type": "document",
+      "name": "07-adjust-mastering.md",
+      "filePath": ".scratch/audiobook-conversion/issues/07-adjust-mastering.md",
+      "summary": "Proposes rebuilding an ordered MP3 from existing lossless takes with updated spacing and loudness settings.",
+      "tags": [
+        "planning",
+        "mastering",
+        "lossless-takes",
+        "mp3"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "document:AGENTS.md",
+      "type": "document",
+      "name": "AGENTS.md",
+      "filePath": "AGENTS.md",
+      "summary": "Points coding agents to the GitHub issue tracker, triage labels, glossary, and architecture decision records for this repository.",
+      "tags": [
+        "documentation",
+        "agent-guidance",
+        "repository-workflow"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "document:GLOSSARY.md",
+      "type": "document",
+      "name": "GLOSSARY.md",
+      "filePath": "GLOSSARY.md",
+      "summary": "Defines the vocabulary for EPUB conversion, including source text, expected speech, narration passages, takes, voice casting, review, preview, and mastering.",
+      "tags": [
+        "documentation",
+        "domain-model",
+        "audiobook"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "document:README.md",
+      "type": "document",
+      "name": "README.md",
+      "filePath": "README.md",
+      "summary": "Explains how to set up MLX Audio and FFmpeg, list EPUB chapters, and run Qwen3-TTS conversion with optional Whisper checks. It also describes the workflow test command.",
+      "tags": [
+        "documentation",
+        "quickstart",
+        "cli",
+        "qwen3-tts"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "config:requirements.txt",
+      "type": "config",
+      "name": "requirements.txt",
+      "filePath": "requirements.txt",
+      "summary": "Pins MLX Audio and installs the MLX CPU backend on Linux. The CLI loads MLX Audio when it initializes Qwen3-TTS.",
+      "tags": [
+        "configuration",
+        "python-dependencies",
+        "mlx-audio",
+        "linux"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "document:docs/agents/domain.md",
+      "type": "document",
+      "name": "domain.md",
+      "filePath": "docs/agents/domain.md",
+      "summary": "Describes where the glossary and architecture decisions live and how to use their vocabulary and decisions when developing changes.",
+      "tags": [
+        "agent-guidance",
+        "domain-model",
+        "architecture-decisions"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "document:docs/agents/issue-tracker.md",
+      "type": "document",
+      "name": "issue-tracker.md",
+      "filePath": "docs/agents/issue-tracker.md",
+      "summary": "Documents repository conventions for GitHub issue operations, issue dependencies, and planning maps using the GitHub CLI.",
+      "tags": [
+        "agent-guidance",
+        "issue-tracker",
+        "github"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "document:docs/agents/triage-labels.md",
+      "type": "document",
+      "name": "triage-labels.md",
+      "filePath": "docs/agents/triage-labels.md",
+      "summary": "Maps the five triage roles used by agent skills to the corresponding labels in the repository's issue tracker.",
+      "tags": [
+        "agent-guidance",
+        "triage",
+        "issue-tracker"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "document:docs/adr/0001-preserve-source-wording.md",
+      "type": "document",
+      "name": "0001-preserve-source-wording.md",
+      "filePath": "docs/adr/0001-preserve-source-wording.md",
+      "summary": "Records the decision to preserve source wording and book order, keep delivery cues separate, and check narration against ordinary spoken forms of the original text.",
+      "tags": [
+        "architecture-decision",
+        "source-text",
+        "transcript-check"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "document:docs/adr/0002-resume-at-passage-boundaries.md",
+      "type": "document",
+      "name": "0002-resume-at-passage-boundaries.md",
+      "filePath": "docs/adr/0002-resume-at-passage-boundaries.md",
+      "summary": "Records the design for local passage-boundary resume, take-specific approvals, and selective reuse after voice or mastering changes.",
+      "tags": [
+        "architecture-decision",
+        "resume",
+        "local-state",
+        "take-approval"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "document:docs/audiobook-conversion-spec.md",
+      "type": "document",
+      "name": "audiobook-conversion-spec.md",
+      "filePath": "docs/audiobook-conversion-spec.md",
+      "summary": "Defines the proposed reviewable audiobook workflow, including approved voice casting, passage retries, previews, local resume, and mastering. It sets a target beyond the implemented chapter selection, narration, checking, and export workflow.",
+      "tags": [
+        "product-specification",
+        "conversion",
+        "passage-review",
+        "resume"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "file:example_data/alice-in-wonderland-chapter-1.epub",
+      "type": "file",
+      "name": "alice-in-wonderland-chapter-1.epub",
+      "filePath": "example_data/alice-in-wonderland-chapter-1.epub",
+      "summary": "Bundled one-chapter example of Alice in Wonderland with an EPUB package document, navigation, XHTML chapter content, and cover image.",
+      "tags": [
+        "example-input",
+        "epub",
+        "sample-book"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "document:example_data/alice-in-wonderland-chapter-1.txt",
+      "type": "document",
+      "name": "alice-in-wonderland-chapter-1.txt",
+      "filePath": "example_data/alice-in-wonderland-chapter-1.txt",
+      "summary": "Plain-text copy of Down the Rabbit-Hole, the first chapter of Alice in Wonderland and the content represented by the accompanying sample EPUB.",
+      "tags": [
+        "example-data",
+        "source-text",
+        "sample-book"
+      ],
+      "complexity": "simple"
+    }
+  ],
+  "edges": [
+    {
+      "source": "file:audiobook_ai/__main__.py",
+      "target": "function:audiobook_ai/__main__.py:load_qwen_speech",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:audiobook_ai/__main__.py",
+      "target": "function:audiobook_ai/__main__.py:load_qwen_speech",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:audiobook_ai/__main__.py",
+      "target": "function:audiobook_ai/__main__.py:main",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:audiobook_ai/__main__.py",
+      "target": "function:audiobook_ai/__main__.py:main",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:audiobook_ai/__main__.py",
+      "target": "class:audiobook_ai/__main__.py:WhisperTranscriber",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:audiobook_ai/__main__.py",
+      "target": "class:audiobook_ai/__main__.py:WhisperTranscriber",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:audiobook_ai/__main__.py",
+      "target": "function:audiobook_ai/__main__.py:WhisperTranscriber.transcribe",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "class:audiobook_ai/__main__.py:WhisperTranscriber",
+      "target": "function:audiobook_ai/__main__.py:WhisperTranscriber.transcribe",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:tests/test_conversion.py",
+      "target": "function:tests/test_conversion.py:write_epub",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:tests/test_conversion.py",
+      "target": "function:tests/test_conversion.py:write_epub",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:tests/test_conversion.py",
+      "target": "class:tests/test_conversion.py:Speech",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:tests/test_conversion.py",
+      "target": "class:tests/test_conversion.py:Speech",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:tests/test_conversion.py",
+      "target": "class:tests/test_conversion.py:ConversionTest",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:tests/test_conversion.py",
+      "target": "class:tests/test_conversion.py:ConversionTest",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:tests/test_conversion.py",
+      "target": "function:tests/test_conversion.py:ConversionTest.test_checks_selected_chapters_and_exports_in_spine_order",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "class:tests/test_conversion.py:ConversionTest",
+      "target": "function:tests/test_conversion.py:ConversionTest.test_checks_selected_chapters_and_exports_in_spine_order",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:tests/test_conversion.py",
+      "target": "function:tests/test_conversion.py:ConversionTest.test_export_requires_every_check_and_preserves_existing_file",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "class:tests/test_conversion.py:ConversionTest",
+      "target": "function:tests/test_conversion.py:ConversionTest.test_export_requires_every_check_and_preserves_existing_file",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:tests/test_conversion.py",
+      "target": "function:tests/test_conversion.py:ConversionTest.test_exports_unchecked_audio_only_when_explicitly_requested",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "class:tests/test_conversion.py:ConversionTest",
+      "target": "function:tests/test_conversion.py:ConversionTest.test_exports_unchecked_audio_only_when_explicitly_requested",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:tests/test_conversion.py",
+      "target": "function:tests/test_conversion.py:ConversionTest.test_cli_loads_qwen_once_and_exports_selected_passages",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "class:tests/test_conversion.py:ConversionTest",
+      "target": "function:tests/test_conversion.py:ConversionTest.test_cli_loads_qwen_once_and_exports_selected_passages",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:audiobook_ai/__init__.py",
+      "target": "file:audiobook_ai/conversion.py",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:audiobook_ai/__init__.py",
+      "target": "file:audiobook_ai/epub.py",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:audiobook_ai/__main__.py",
+      "target": "file:audiobook_ai/__init__.py",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:tests/test_conversion.py",
+      "target": "file:audiobook_ai/__init__.py",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:tests/test_conversion.py",
+      "target": "file:audiobook_ai/__main__.py",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:audiobook_ai/__init__.py",
+      "target": "function:audiobook_ai/epub.py:read_chapters",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:audiobook_ai/__init__.py",
+      "target": "class:audiobook_ai/conversion.py:Conversion",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:audiobook_ai/__init__.py",
+      "target": "class:audiobook_ai/conversion.py:ExportBlocked",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:audiobook_ai/__main__.py:main",
+      "target": "function:audiobook_ai/__main__.py:load_qwen_speech",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:audiobook_ai/__main__.py:main",
+      "target": "class:audiobook_ai/__main__.py:WhisperTranscriber",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:audiobook_ai/__main__.py:main",
+      "target": "function:audiobook_ai/epub.py:read_chapters",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:audiobook_ai/__main__.py:main",
+      "target": "class:audiobook_ai/conversion.py:Conversion",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:audiobook_ai/__main__.py:main",
+      "target": "function:audiobook_ai/conversion.py:Conversion.render",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:audiobook_ai/__main__.py:main",
+      "target": "function:audiobook_ai/conversion.py:Conversion.export",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:tests/test_conversion.py:ConversionTest.test_checks_selected_chapters_and_exports_in_spine_order",
+      "target": "function:audiobook_ai/epub.py:read_chapters",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:tests/test_conversion.py:ConversionTest.test_checks_selected_chapters_and_exports_in_spine_order",
+      "target": "class:audiobook_ai/conversion.py:Conversion",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:tests/test_conversion.py:ConversionTest.test_checks_selected_chapters_and_exports_in_spine_order",
+      "target": "function:audiobook_ai/conversion.py:Conversion.render",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:tests/test_conversion.py:ConversionTest.test_checks_selected_chapters_and_exports_in_spine_order",
+      "target": "function:audiobook_ai/conversion.py:Conversion.export",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:tests/test_conversion.py:ConversionTest.test_checks_selected_chapters_and_exports_in_spine_order",
+      "target": "class:tests/test_conversion.py:Speech",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:tests/test_conversion.py:ConversionTest.test_export_requires_every_check_and_preserves_existing_file",
+      "target": "function:audiobook_ai/epub.py:read_chapters",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:tests/test_conversion.py:ConversionTest.test_export_requires_every_check_and_preserves_existing_file",
+      "target": "class:audiobook_ai/conversion.py:Conversion",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:tests/test_conversion.py:ConversionTest.test_export_requires_every_check_and_preserves_existing_file",
+      "target": "function:audiobook_ai/conversion.py:Conversion.render",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:tests/test_conversion.py:ConversionTest.test_export_requires_every_check_and_preserves_existing_file",
+      "target": "function:audiobook_ai/conversion.py:Conversion.export",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:tests/test_conversion.py:ConversionTest.test_export_requires_every_check_and_preserves_existing_file",
+      "target": "class:tests/test_conversion.py:Speech",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:tests/test_conversion.py:ConversionTest.test_exports_unchecked_audio_only_when_explicitly_requested",
+      "target": "function:audiobook_ai/epub.py:read_chapters",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:tests/test_conversion.py:ConversionTest.test_exports_unchecked_audio_only_when_explicitly_requested",
+      "target": "class:audiobook_ai/conversion.py:Conversion",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:tests/test_conversion.py:ConversionTest.test_exports_unchecked_audio_only_when_explicitly_requested",
+      "target": "function:audiobook_ai/conversion.py:Conversion.render",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:tests/test_conversion.py:ConversionTest.test_exports_unchecked_audio_only_when_explicitly_requested",
+      "target": "function:audiobook_ai/conversion.py:Conversion.export",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:tests/test_conversion.py:ConversionTest.test_exports_unchecked_audio_only_when_explicitly_requested",
+      "target": "class:tests/test_conversion.py:Speech",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:tests/test_conversion.py:ConversionTest.test_cli_loads_qwen_once_and_exports_selected_passages",
+      "target": "function:audiobook_ai/__main__.py:main",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:tests/test_conversion.py:ConversionTest.test_cli_loads_qwen_once_and_exports_selected_passages",
+      "target": "class:tests/test_conversion.py:Speech",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:audiobook_ai/__init__.py",
+      "target": "file:tests/test_conversion.py",
+      "type": "tested_by",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "file:audiobook_ai/__main__.py",
+      "target": "file:tests/test_conversion.py",
+      "type": "tested_by",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "file:audiobook_ai/conversion.py",
+      "target": "file:tests/test_conversion.py",
+      "type": "tested_by",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "file:audiobook_ai/epub.py",
+      "target": "file:tests/test_conversion.py",
+      "type": "tested_by",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "file:audiobook_ai/speech.py",
+      "target": "file:tests/test_conversion.py",
+      "type": "tested_by",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "file:audiobook_ai/conversion.py",
+      "target": "file:audiobook_ai/epub.py",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:audiobook_ai/conversion.py",
+      "target": "file:audiobook_ai/speech.py",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:audiobook_ai/conversion.py",
+      "target": "class:audiobook_ai/conversion.py:Passage",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:audiobook_ai/conversion.py",
+      "target": "class:audiobook_ai/conversion.py:Passage",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:audiobook_ai/conversion.py",
+      "target": "class:audiobook_ai/conversion.py:Take",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:audiobook_ai/conversion.py",
+      "target": "class:audiobook_ai/conversion.py:Take",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:audiobook_ai/conversion.py",
+      "target": "class:audiobook_ai/conversion.py:ExportBlocked",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:audiobook_ai/conversion.py",
+      "target": "class:audiobook_ai/conversion.py:ExportBlocked",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:audiobook_ai/conversion.py",
+      "target": "function:audiobook_ai/conversion.py:_passage_text",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:audiobook_ai/conversion.py",
+      "target": "class:audiobook_ai/conversion.py:Conversion",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:audiobook_ai/conversion.py",
+      "target": "class:audiobook_ai/conversion.py:Conversion",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:audiobook_ai/conversion.py",
+      "target": "function:audiobook_ai/conversion.py:Conversion.__init__",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "class:audiobook_ai/conversion.py:Conversion",
+      "target": "function:audiobook_ai/conversion.py:Conversion.__init__",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:audiobook_ai/conversion.py",
+      "target": "function:audiobook_ai/conversion.py:Conversion.passages",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "class:audiobook_ai/conversion.py:Conversion",
+      "target": "function:audiobook_ai/conversion.py:Conversion.passages",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:audiobook_ai/conversion.py",
+      "target": "function:audiobook_ai/conversion.py:Conversion.takes",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "class:audiobook_ai/conversion.py:Conversion",
+      "target": "function:audiobook_ai/conversion.py:Conversion.takes",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:audiobook_ai/conversion.py",
+      "target": "function:audiobook_ai/conversion.py:Conversion.render",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "class:audiobook_ai/conversion.py:Conversion",
+      "target": "function:audiobook_ai/conversion.py:Conversion.render",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:audiobook_ai/conversion.py",
+      "target": "function:audiobook_ai/conversion.py:Conversion.export",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "class:audiobook_ai/conversion.py:Conversion",
+      "target": "function:audiobook_ai/conversion.py:Conversion.export",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:audiobook_ai/epub.py",
+      "target": "class:audiobook_ai/epub.py:Chapter",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:audiobook_ai/epub.py",
+      "target": "class:audiobook_ai/epub.py:Chapter",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:audiobook_ai/epub.py",
+      "target": "function:audiobook_ai/epub.py:_ancillary",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:audiobook_ai/epub.py",
+      "target": "function:audiobook_ai/epub.py:_document_chapters",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:audiobook_ai/epub.py",
+      "target": "function:audiobook_ai/epub.py:_member",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:audiobook_ai/epub.py",
+      "target": "function:audiobook_ai/epub.py:_chapter_anchors",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:audiobook_ai/epub.py",
+      "target": "function:audiobook_ai/epub.py:read_chapters",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:audiobook_ai/epub.py",
+      "target": "function:audiobook_ai/epub.py:read_chapters",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:audiobook_ai/speech.py",
+      "target": "function:audiobook_ai/speech.py:_integer",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:audiobook_ai/speech.py",
+      "target": "function:audiobook_ai/speech.py:_number",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:audiobook_ai/speech.py",
+      "target": "function:audiobook_ai/speech.py:expected_speech",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:audiobook_ai/speech.py",
+      "target": "function:audiobook_ai/speech.py:expected_speech",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:audiobook_ai/speech.py",
+      "target": "function:audiobook_ai/speech.py:spoken_words",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:audiobook_ai/speech.py",
+      "target": "function:audiobook_ai/speech.py:spoken_words",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:audiobook_ai/conversion.py:Conversion.__init__",
+      "target": "function:audiobook_ai/conversion.py:_passage_text",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8,
+      "description": "Splits each selected chapter block"
+    },
+    {
+      "source": "function:audiobook_ai/conversion.py:Conversion.__init__",
+      "target": "class:audiobook_ai/conversion.py:Passage",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8,
+      "description": "Constructs each planned passage"
+    },
+    {
+      "source": "function:audiobook_ai/conversion.py:Conversion.__init__",
+      "target": "function:audiobook_ai/speech.py:expected_speech",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8,
+      "description": "Derives expected speech for each passage after splitting its source block"
+    },
+    {
+      "source": "function:audiobook_ai/conversion.py:Conversion.render",
+      "target": "function:audiobook_ai/speech.py:spoken_words",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8,
+      "description": "Tokenizes expected speech and the recognized transcript"
+    },
+    {
+      "source": "function:audiobook_ai/conversion.py:Conversion.render",
+      "target": "class:audiobook_ai/conversion.py:Take",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8,
+      "description": "Records the transcript and check result"
+    },
+    {
+      "source": "function:audiobook_ai/conversion.py:Conversion.export",
+      "target": "class:audiobook_ai/conversion.py:ExportBlocked",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8,
+      "description": "Raises when a passage lacks an eligible recording"
+    },
+    {
+      "source": "function:audiobook_ai/epub.py:read_chapters",
+      "target": "function:audiobook_ai/epub.py:_chapter_anchors",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8,
+      "description": "Finds top-level navigation targets"
+    },
+    {
+      "source": "function:audiobook_ai/epub.py:read_chapters",
+      "target": "function:audiobook_ai/epub.py:_document_chapters",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8,
+      "description": "Extracts each XHTML member's chapter groups"
+    },
+    {
+      "source": "function:audiobook_ai/epub.py:read_chapters",
+      "target": "function:audiobook_ai/epub.py:_member",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8,
+      "description": "Resolves each spine member's archive path"
+    },
+    {
+      "source": "function:audiobook_ai/epub.py:read_chapters",
+      "target": "class:audiobook_ai/epub.py:Chapter",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8,
+      "description": "Creates each chapter record"
+    },
+    {
+      "source": "function:audiobook_ai/epub.py:_chapter_anchors",
+      "target": "function:audiobook_ai/epub.py:_member",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8,
+      "description": "Resolves navigation and linked archive members"
+    },
+    {
+      "source": "function:audiobook_ai/epub.py:_document_chapters",
+      "target": "function:audiobook_ai/epub.py:_ancillary",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8,
+      "description": "Skips ancillary elements during the body walk"
+    },
+    {
+      "source": "function:audiobook_ai/speech.py:_number",
+      "target": "function:audiobook_ai/speech.py:_integer",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8,
+      "description": "Spells the whole part using magnitude scales"
+    },
+    {
+      "source": "function:audiobook_ai/speech.py:expected_speech",
+      "target": "function:audiobook_ai/speech.py:_number",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8,
+      "description": "Uses the numeric match callback during substitution"
+    },
+    {
+      "source": "function:audiobook_ai/speech.py:spoken_words",
+      "target": "function:audiobook_ai/speech.py:expected_speech",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8,
+      "description": "Applies the same speech expansions before tokenization"
+    },
+    {
+      "source": "document:.scratch/audiobook-conversion/issues/01-export-checked-audiobook.md",
+      "target": "document:docs/audiobook-conversion-spec.md",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:.scratch/audiobook-conversion/issues/01-export-checked-audiobook.md",
+      "target": "file:audiobook_ai/conversion.py",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:.scratch/audiobook-conversion/issues/01-export-checked-audiobook.md",
+      "target": "file:tests/test_conversion.py",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:.scratch/audiobook-conversion/issues/02-approve-voice-cast.md",
+      "target": "document:.scratch/audiobook-conversion/issues/01-export-checked-audiobook.md",
+      "type": "depends_on",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "document:.scratch/audiobook-conversion/issues/02-approve-voice-cast.md",
+      "target": "document:docs/audiobook-conversion-spec.md",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:.scratch/audiobook-conversion/issues/03-retry-and-review-takes.md",
+      "target": "document:.scratch/audiobook-conversion/issues/01-export-checked-audiobook.md",
+      "type": "depends_on",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "document:.scratch/audiobook-conversion/issues/03-retry-and-review-takes.md",
+      "target": "document:docs/audiobook-conversion-spec.md",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:.scratch/audiobook-conversion/issues/04-review-unresolved-speakers.md",
+      "target": "document:.scratch/audiobook-conversion/issues/02-approve-voice-cast.md",
+      "type": "depends_on",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "document:.scratch/audiobook-conversion/issues/04-review-unresolved-speakers.md",
+      "target": "document:.scratch/audiobook-conversion/issues/03-retry-and-review-takes.md",
+      "type": "depends_on",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "document:.scratch/audiobook-conversion/issues/04-review-unresolved-speakers.md",
+      "target": "document:docs/audiobook-conversion-spec.md",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:.scratch/audiobook-conversion/issues/05-resume-conversion.md",
+      "target": "document:.scratch/audiobook-conversion/issues/04-review-unresolved-speakers.md",
+      "type": "depends_on",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "document:.scratch/audiobook-conversion/issues/05-resume-conversion.md",
+      "target": "document:docs/audiobook-conversion-spec.md",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:.scratch/audiobook-conversion/issues/05-resume-conversion.md",
+      "target": "document:docs/adr/0002-resume-at-passage-boundaries.md",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:.scratch/audiobook-conversion/issues/06-regenerate-after-voice-change.md",
+      "target": "document:.scratch/audiobook-conversion/issues/04-review-unresolved-speakers.md",
+      "type": "depends_on",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "document:.scratch/audiobook-conversion/issues/06-regenerate-after-voice-change.md",
+      "target": "document:docs/audiobook-conversion-spec.md",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:.scratch/audiobook-conversion/issues/06-regenerate-after-voice-change.md",
+      "target": "document:docs/adr/0002-resume-at-passage-boundaries.md",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:.scratch/audiobook-conversion/issues/07-adjust-mastering.md",
+      "target": "document:.scratch/audiobook-conversion/issues/01-export-checked-audiobook.md",
+      "type": "depends_on",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "document:.scratch/audiobook-conversion/issues/07-adjust-mastering.md",
+      "target": "document:docs/audiobook-conversion-spec.md",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:AGENTS.md",
+      "target": "document:docs/agents/domain.md",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:AGENTS.md",
+      "target": "document:docs/agents/issue-tracker.md",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:AGENTS.md",
+      "target": "document:docs/agents/triage-labels.md",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:GLOSSARY.md",
+      "target": "document:docs/audiobook-conversion-spec.md",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:README.md",
+      "target": "file:audiobook_ai/__main__.py",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:README.md",
+      "target": "file:audiobook_ai/epub.py",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:README.md",
+      "target": "file:audiobook_ai/conversion.py",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:README.md",
+      "target": "file:audiobook_ai/speech.py",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:README.md",
+      "target": "file:tests/test_conversion.py",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:README.md",
+      "target": "config:requirements.txt",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "file:audiobook_ai/__main__.py",
+      "target": "config:requirements.txt",
+      "type": "depends_on",
+      "direction": "forward",
+      "weight": 0.6,
+      "description": "Qwen3-TTS setup uses the dependencies declared in this manifest"
+    },
+    {
+      "source": "document:docs/agents/domain.md",
+      "target": "document:GLOSSARY.md",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:docs/agents/domain.md",
+      "target": "document:docs/adr/0001-preserve-source-wording.md",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:docs/agents/domain.md",
+      "target": "document:docs/adr/0002-resume-at-passage-boundaries.md",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:docs/agents/triage-labels.md",
+      "target": "document:docs/agents/issue-tracker.md",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:docs/adr/0001-preserve-source-wording.md",
+      "target": "file:audiobook_ai/epub.py",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:docs/adr/0001-preserve-source-wording.md",
+      "target": "file:audiobook_ai/speech.py",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:docs/audiobook-conversion-spec.md",
+      "target": "document:docs/adr/0001-preserve-source-wording.md",
+      "type": "depends_on",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "document:docs/audiobook-conversion-spec.md",
+      "target": "document:docs/adr/0002-resume-at-passage-boundaries.md",
+      "type": "depends_on",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "document:docs/audiobook-conversion-spec.md",
+      "target": "file:audiobook_ai/conversion.py",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "file:example_data/alice-in-wonderland-chapter-1.epub",
+      "target": "file:audiobook_ai/epub.py",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:example_data/alice-in-wonderland-chapter-1.txt",
+      "target": "file:example_data/alice-in-wonderland-chapter-1.epub",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    }
+  ],
+  "layers": [
+    {
+      "id": "layer:cli-and-setup",
+      "name": "CLI and Setup",
+      "description": "Exposes chapter listing and MP3 conversion through the CLI and Python API, with installation instructions and MLX Audio dependencies for local narration.",
+      "nodeIds": [
+        "file:audiobook_ai/__main__.py",
+        "file:audiobook_ai/__init__.py",
+        "document:README.md",
+        "config:requirements.txt"
+      ]
+    },
+    {
+      "id": "layer:conversion-pipeline",
+      "name": "Conversion Pipeline",
+      "description": "Reads chapters in EPUB spine order, derives expected speech, and manages passage rendering, transcript checks, and MP3 export.",
+      "nodeIds": [
+        "file:audiobook_ai/epub.py",
+        "file:audiobook_ai/speech.py",
+        "file:audiobook_ai/conversion.py"
+      ]
+    },
+    {
+      "id": "layer:tests-and-examples",
+      "name": "Tests and Examples",
+      "description": "Provides a sample EPUB and its source text for manual exploration, along with workflow tests that build their own EPUB fixture and verify exported audio.",
+      "nodeIds": [
+        "file:tests/test_conversion.py",
+        "file:example_data/alice-in-wonderland-chapter-1.epub",
+        "document:example_data/alice-in-wonderland-chapter-1.txt"
+      ]
+    },
+    {
+      "id": "layer:domain-design",
+      "name": "Domain Design",
+      "description": "Defines conversion terminology and the design decisions for preserving source wording and supporting passage review, resume, and mastering.",
+      "nodeIds": [
+        "document:GLOSSARY.md",
+        "document:docs/audiobook-conversion-spec.md",
+        "document:docs/adr/0001-preserve-source-wording.md",
+        "document:docs/adr/0002-resume-at-passage-boundaries.md"
+      ]
+    },
+    {
+      "id": "layer:implementation-plan",
+      "name": "Implementation Plan",
+      "description": "Breaks the audiobook design into issues covering checked export, voice casting, passage review, resume, selective regeneration, and mastering.",
+      "nodeIds": [
+        "document:.scratch/audiobook-conversion/issues/01-export-checked-audiobook.md",
+        "document:.scratch/audiobook-conversion/issues/02-approve-voice-cast.md",
+        "document:.scratch/audiobook-conversion/issues/03-retry-and-review-takes.md",
+        "document:.scratch/audiobook-conversion/issues/04-review-unresolved-speakers.md",
+        "document:.scratch/audiobook-conversion/issues/05-resume-conversion.md",
+        "document:.scratch/audiobook-conversion/issues/06-regenerate-after-voice-change.md",
+        "document:.scratch/audiobook-conversion/issues/07-adjust-mastering.md"
+      ]
+    },
+    {
+      "id": "layer:contributor-guidance",
+      "name": "Contributor Guidance",
+      "description": "Explains how to use the project glossary, architecture decisions, GitHub issues, and triage labels when making repository changes.",
+      "nodeIds": [
+        "document:AGENTS.md",
+        "document:docs/agents/domain.md",
+        "document:docs/agents/issue-tracker.md",
+        "document:docs/agents/triage-labels.md"
+      ]
+    }
+  ],
+  "tour": [
+    {
+      "order": 1,
+      "title": "From EPUB to MP3",
+      "description": "Start with the README to see how a listener lists chapters and turns a selection into an English audiobook. The setup guide and requirements show how MLX Audio runs Qwen3-TTS locally, while FFmpeg builds the MP3 and optional Whisper transcription checks each passage.",
+      "nodeIds": [
+        "document:README.md",
+        "config:requirements.txt"
+      ]
+    },
+    {
+      "order": 2,
+      "title": "Enter Through the CLI",
+      "description": "Follow `python -m audiobook_ai` into the `chapters` and `convert` command handlers. The conversion command collects chapter numbers and an approved voice, requires an explicit transcript-check mode, and passes the work to the package API.",
+      "nodeIds": [
+        "file:audiobook_ai/__main__.py",
+        "file:audiobook_ai/__init__.py"
+      ],
+      "languageLesson": "Running a package with `python -m` executes its `__main__.py`. The package’s `__init__.py` can re-export a smaller API for callers that import it."
+    },
+    {
+      "order": 3,
+      "title": "Read Chapters in Order",
+      "description": "Follow `read_chapters` from the EPUB archive’s package document into the linear XHTML spine. Chapter markup and top-level navigation anchors identify boundaries, and the text walker omits ancillary material such as footnotes and captions while collecting narration blocks in source order.",
+      "nodeIds": [
+        "file:audiobook_ai/epub.py"
+      ],
+      "languageLesson": "An EPUB’s manifest lists its resources, and its spine establishes their reading order. Table-of-contents links can point to chapter boundaries within a single spine document."
+    },
+    {
+      "order": 4,
+      "title": "Plan Narration Passages",
+      "description": "The `Conversion` constructor filters the chapters in reading order and splits long source blocks into smaller passages. Each passage retains its source text and separately records the expected speech that goes to the renderer. The glossary defines passage and take as distinct parts of the workflow.",
+      "nodeIds": [
+        "file:audiobook_ai/conversion.py",
+        "document:GLOSSARY.md"
+      ],
+      "languageLesson": "A frozen dataclass groups named values and prevents field reassignment after construction. `Passage` uses one to keep the source text and expected speech available together."
+    },
+    {
+      "order": 5,
+      "title": "Render and Check Speech",
+      "description": "The CLI loads Qwen3-TTS and gives the conversion engine a callable that renders one WAV per passage. When a Whisper model is supplied, the transcription adapter transcribes each WAV and the engine compares normalized word lists. Applying the same expansions to both sides lets common titles and numbers match their spoken forms.",
+      "nodeIds": [
+        "file:audiobook_ai/speech.py",
+        "file:audiobook_ai/conversion.py",
+        "file:audiobook_ai/__main__.py"
+      ]
+    },
+    {
+      "order": 6,
+      "title": "Validate and Publish Audio",
+      "description": "Before encoding, `Conversion.export` requires a complete set of audio takes and a passing transcript for each passage in checked mode. FFmpeg converts the WAVs to a common PCM format in passage order and encodes a temporary MP3. The final path is replaced after encoding succeeds.",
+      "nodeIds": [
+        "file:audiobook_ai/conversion.py"
+      ],
+      "languageLesson": "A `TemporaryDirectory` context manager cleans up its working files when execution leaves the block, including when an exception interrupts encoding."
+    },
+    {
+      "order": 7,
+      "title": "Verify the Workflow",
+      "description": "Read the tests to see how an in-memory speech model stub and deterministic tones make the workflow reproducible without speech hardware. The suite exercises chapter ordering and transcript decisions, checks that a blocked export preserves an existing file, and decodes exported MP3s with FFmpeg.",
+      "nodeIds": [
+        "file:tests/test_conversion.py"
+      ]
+    },
+    {
+      "order": 8,
+      "title": "Explore the Planned Workflow",
+      "description": "The source-wording decision connects the current passage and transcript model to the broader conversion design. The specification and resume decision describe proposed voice casting, retries, listening review, and reusable takes that can support future resume and mastering features.",
+      "nodeIds": [
+        "document:docs/audiobook-conversion-spec.md",
+        "document:docs/adr/0001-preserve-source-wording.md",
+        "document:docs/adr/0002-resume-at-passage-boundaries.md"
+      ]
+    }
+  ]
+}

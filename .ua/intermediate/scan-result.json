@@ -1,0 +1,207 @@
+{
+  "name": "audiobook_ai",
+  "description": "A Python command-line tool that converts selected English EPUB chapters to MP3 using local Qwen3-TTS, with optional passage-by-passage transcript checks.",
+  "languages": [
+    "epub",
+    "markdown",
+    "python",
+    "txt"
+  ],
+  "frameworks": [
+    "MLX Audio"
+  ],
+  "files": [
+    {
+      "path": ".scratch/audiobook-conversion/issues/01-export-checked-audiobook.md",
+      "language": "markdown",
+      "sizeLines": 12,
+      "fileCategory": "docs"
+    },
+    {
+      "path": ".scratch/audiobook-conversion/issues/02-approve-voice-cast.md",
+      "language": "markdown",
+      "sizeLines": 12,
+      "fileCategory": "docs"
+    },
+    {
+      "path": ".scratch/audiobook-conversion/issues/03-retry-and-review-takes.md",
+      "language": "markdown",
+      "sizeLines": 14,
+      "fileCategory": "docs"
+    },
+    {
+      "path": ".scratch/audiobook-conversion/issues/04-review-unresolved-speakers.md",
+      "language": "markdown",
+      "sizeLines": 12,
+      "fileCategory": "docs"
+    },
+    {
+      "path": ".scratch/audiobook-conversion/issues/05-resume-conversion.md",
+      "language": "markdown",
+      "sizeLines": 12,
+      "fileCategory": "docs"
+    },
+    {
+      "path": ".scratch/audiobook-conversion/issues/06-regenerate-after-voice-change.md",
+      "language": "markdown",
+      "sizeLines": 12,
+      "fileCategory": "docs"
+    },
+    {
+      "path": ".scratch/audiobook-conversion/issues/07-adjust-mastering.md",
+      "language": "markdown",
+      "sizeLines": 11,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "AGENTS.md",
+      "language": "markdown",
+      "sizeLines": 13,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "GLOSSARY.md",
+      "language": "markdown",
+      "sizeLines": 44,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "README.md",
+      "language": "markdown",
+      "sizeLines": 51,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "audiobook_ai/__init__.py",
+      "language": "python",
+      "sizeLines": 4,
+      "fileCategory": "code"
+    },
+    {
+      "path": "audiobook_ai/__main__.py",
+      "language": "python",
+      "sizeLines": 101,
+      "fileCategory": "code"
+    },
+    {
+      "path": "audiobook_ai/conversion.py",
+      "language": "python",
+      "sizeLines": 129,
+      "fileCategory": "code"
+    },
+    {
+      "path": "audiobook_ai/epub.py",
+      "language": "python",
+      "sizeLines": 140,
+      "fileCategory": "code"
+    },
+    {
+      "path": "audiobook_ai/speech.py",
+      "language": "python",
+      "sizeLines": 62,
+      "fileCategory": "code"
+    },
+    {
+      "path": "docs/adr/0001-preserve-source-wording.md",
+      "language": "markdown",
+      "sizeLines": 3,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "docs/adr/0002-resume-at-passage-boundaries.md",
+      "language": "markdown",
+      "sizeLines": 3,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "docs/agents/domain.md",
+      "language": "markdown",
+      "sizeLines": 15,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "docs/agents/issue-tracker.md",
+      "language": "markdown",
+      "sizeLines": 50,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "docs/agents/triage-labels.md",
+      "language": "markdown",
+      "sizeLines": 15,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "docs/audiobook-conversion-spec.md",
+      "language": "markdown",
+      "sizeLines": 68,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "example_data/alice-in-wonderland-chapter-1.epub",
+      "language": "epub",
+      "sizeLines": 140,
+      "fileCategory": "code"
+    },
+    {
+      "path": "example_data/alice-in-wonderland-chapter-1.txt",
+      "language": "txt",
+      "sizeLines": 209,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "requirements.txt",
+      "language": "txt",
+      "sizeLines": 2,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "tests/test_conversion.py",
+      "language": "python",
+      "sizeLines": 205,
+      "fileCategory": "code"
+    }
+  ],
+  "totalFiles": 25,
+  "filteredByIgnore": 6933,
+  "estimatedComplexity": "small",
+  "importMap": {
+    ".scratch/audiobook-conversion/issues/01-export-checked-audiobook.md": [],
+    ".scratch/audiobook-conversion/issues/02-approve-voice-cast.md": [],
+    ".scratch/audiobook-conversion/issues/03-retry-and-review-takes.md": [],
+    ".scratch/audiobook-conversion/issues/04-review-unresolved-speakers.md": [],
+    ".scratch/audiobook-conversion/issues/05-resume-conversion.md": [],
+    ".scratch/audiobook-conversion/issues/06-regenerate-after-voice-change.md": [],
+    ".scratch/audiobook-conversion/issues/07-adjust-mastering.md": [],
+    "AGENTS.md": [],
+    "GLOSSARY.md": [],
+    "README.md": [],
+    "audiobook_ai/__init__.py": [
+      "audiobook_ai/conversion.py",
+      "audiobook_ai/epub.py"
+    ],
+    "audiobook_ai/__main__.py": [
+      "audiobook_ai/__init__.py"
+    ],
+    "audiobook_ai/conversion.py": [
+      "audiobook_ai/epub.py",
+      "audiobook_ai/speech.py"
+    ],
+    "audiobook_ai/epub.py": [],
+    "audiobook_ai/speech.py": [],
+    "docs/adr/0001-preserve-source-wording.md": [],
+    "docs/adr/0002-resume-at-passage-boundaries.md": [],
+    "docs/agents/domain.md": [],
+    "docs/agents/issue-tracker.md": [],
+    "docs/agents/triage-labels.md": [],
+    "docs/audiobook-conversion-spec.md": [],
+    "example_data/alice-in-wonderland-chapter-1.epub": [],
+    "example_data/alice-in-wonderland-chapter-1.txt": [],
+    "requirements.txt": [],
+    "tests/test_conversion.py": [
+      "audiobook_ai/__init__.py",
+      "audiobook_ai/__main__.py"
+    ]
+  },
+  "contentDigest": "facc17959eb16c206dac20b3c35c60c8e0398a2f7d61baf1df2204be3b4b3e39"
+}

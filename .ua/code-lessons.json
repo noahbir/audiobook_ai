@@ -1,0 +1,496 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-11T12:33:06.661Z",
+  "files": {
+    ".scratch/audiobook-conversion/issues/01-export-checked-audiobook.md": {
+      "overview": "Defines acceptance criteria for selecting EPUB chapters, generating lossless narrator takes, verifying their transcripts, and exporting ordered MP3 audio only when all checks clear.",
+      "sections": []
+    },
+    ".scratch/audiobook-conversion/issues/02-approve-voice-cast.md": {
+      "overview": "Proposes approving a narrator and recurring character voices before generation, then applying those assignments across chapter and dialogue boundaries while preserving source text.",
+      "sections": []
+    },
+    ".scratch/audiobook-conversion/issues/03-retry-and-review-takes.md": {
+      "overview": "Proposes retrying individual passages after transcript mismatches, presenting persistent flags for listening and approval, and providing a preview while reviews remain open.",
+      "sections": []
+    },
+    ".scratch/audiobook-conversion/issues/04-review-unresolved-speakers.md": {
+      "overview": "Proposes flagging dialogue with unresolved speakers for listening review and holding final export until the listener resolves the assignment or approves the take.",
+      "sections": []
+    },
+    ".scratch/audiobook-conversion/issues/05-resume-conversion.md": {
+      "overview": "Proposes reopening a conversion with persisted analysis, voice assignments, takes, transcripts, and review decisions so generation can resume at a passage boundary.",
+      "sections": []
+    },
+    ".scratch/audiobook-conversion/issues/06-regenerate-after-voice-change.md": {
+      "overview": "Proposes rerendering and checking passages affected by a changed voice while reusing unaffected recordings and approvals.",
+      "sections": []
+    },
+    ".scratch/audiobook-conversion/issues/07-adjust-mastering.md": {
+      "overview": "Proposes rebuilding an ordered MP3 from existing lossless takes with updated spacing and loudness settings.",
+      "sections": []
+    },
+    "AGENTS.md": {
+      "overview": "Points coding agents to the GitHub issue tracker, triage labels, glossary, and architecture decision records for this repository.",
+      "sections": []
+    },
+    "audiobook_ai/__init__.py": {
+      "overview": "The package initializer exposes the supported conversion and chapter-reading names. The CLI and workflow tests use these names through the top-level package.",
+      "sections": [
+        {
+          "title": "Expose conversion operations",
+          "lineRange": [
+            1,
+            3
+          ],
+          "explanation": "The initializer re-exports `Conversion` and `ExportBlocked` from the conversion module. Both the workflow object and its export exception are therefore available through `audiobook_ai`.",
+          "tourOrder": 2
+        },
+        {
+          "title": "Expose the EPUB reader",
+          "lineRange": [
+            4,
+            4
+          ],
+          "explanation": "`read_chapters` is also available from the package. Both listing and conversion begin by calling this public function.",
+          "tourOrder": 2
+        }
+      ]
+    },
+    "audiobook_ai/__main__.py": {
+      "overview": "This module runs when the listener calls `python -m audiobook_ai`. It parses commands, wires the local Qwen3-TTS and optional Whisper adapters into `Conversion`, and reports command failures.",
+      "sections": [
+        {
+          "title": "Load the speech model",
+          "lineRange": [
+            13,
+            37
+          ],
+          "explanation": "The adapter imports MLX Audio on demand, loads the configured checkpoint once, and closes over that model in `generate`. The callable uses the normalized speaker name and requests one complete English recording for the target WAV.",
+          "tourOrder": 5
+        },
+        {
+          "title": "Transcribe a passage WAV",
+          "lineRange": [
+            40,
+            62
+          ],
+          "explanation": "The constructor validates the supplied model path. Each transcription converts the passage to mono 16 kHz PCM with FFmpeg, invokes `whisper-cli`, and reads the transcript text when the command produces it.",
+          "tourOrder": 5
+        },
+        {
+          "title": "Define the subcommands",
+          "lineRange": [
+            65,
+            78
+          ],
+          "explanation": "`chapters` takes a source EPUB, and `convert` also takes an output, selected chapter numbers, and an approved narrator voice. A required mutually exclusive group makes the listener choose either a Whisper model or the explicit skip option.",
+          "tourOrder": 2
+        },
+        {
+          "title": "Run the conversion",
+          "lineRange": [
+            80,
+            97
+          ],
+          "explanation": "Both commands read the EPUB, and `chapters` prints the resulting numbers and titles. The conversion branch validates the MP3 suffix, creates a temporary workspace nearby, and calls `render` and `export` with the chosen check policy.",
+          "tourOrder": 2
+        },
+        {
+          "title": "Invoke the entry point",
+          "lineRange": [
+            100,
+            101
+          ],
+          "explanation": "The module guard calls `main` when Python executes this module as a command. Tests can import `main` and invoke it with controlled arguments.",
+          "tourOrder": 2
+        }
+      ]
+    },
+    "audiobook_ai/conversion.py": {
+      "overview": "`Conversion` owns the ordered list of planned passages and their generated takes. It accepts generation and transcription callables, evaluates the transcript results, and publishes the MP3 once the configured export conditions are met.",
+      "sections": [
+        {
+          "title": "Model passages and takes",
+          "lineRange": [
+            14,
+            28
+          ],
+          "explanation": "`Passage` stores the chapter number, source text, and expected speech together. `Take` records the transcript and check outcome, and `ExportBlocked` represents an ineligible export.",
+          "tourOrder": 4
+        },
+        {
+          "title": "Plan passages in order",
+          "lineRange": [
+            31,
+            71
+          ],
+          "explanation": "The constructor validates the requested chapter numbers and narrator voice, then visits the matching chapters in input order. `_passage_text` seeks a space near the length threshold for long blocks, and each resulting passage keeps its source wording alongside its expected spoken form.",
+          "tourOrder": 4
+        },
+        {
+          "title": "Render and check each take",
+          "lineRange": [
+            73,
+            98
+          ],
+          "explanation": "The render method clears prior takes and uses the injected generator to create a nonempty WAV for each passage. When a transcript is available, the method compares normalized word lists and records the result with the take.",
+          "tourOrder": 5
+        },
+        {
+          "title": "Enforce export eligibility",
+          "lineRange": [
+            100,
+            110
+          ],
+          "explanation": "Export requires an audio file for every passage. Checked export also requires each take to pass its transcript comparison, and failures list the affected one-based passage positions.",
+          "tourOrder": 6
+        },
+        {
+          "title": "Assemble and publish MP3",
+          "lineRange": [
+            112,
+            129
+          ],
+          "explanation": "FFmpeg converts the WAVs to a common mono PCM format and writes them into one track in passage order. A second FFmpeg invocation encodes a temporary MP3, which replaces the destination after the encode succeeds.",
+          "tourOrder": 6
+        }
+      ]
+    },
+    "audiobook_ai/epub.py": {
+      "overview": "The EPUB reader opens the source archive and extracts the chapters available for narration. It uses the spine to retain reading order, and chapter markup and navigation anchors to locate boundaries inside documents.",
+      "sections": [
+        {
+          "title": "Identify narration content",
+          "lineRange": [
+            12,
+            45
+          ],
+          "explanation": "The heading and block sets guide extraction, and `Chapter` carries a number, title, and ordered text blocks. `_ancillary` recognizes hidden elements and EPUB or accessibility markers for material such as notes and captions.",
+          "tourOrder": 3
+        },
+        {
+          "title": "Walk the XHTML body",
+          "lineRange": [
+            48,
+            80
+          ],
+          "explanation": "The recursive walker gathers element text and child tails in reading order, then collapses whitespace into blocks. It flushes accumulated text at block and chapter boundaries and starts a new chapter when it reaches chapter markup or a known anchor.",
+          "tourOrder": 3
+        },
+        {
+          "title": "Resolve navigation anchors",
+          "lineRange": [
+            83,
+            105
+          ],
+          "explanation": "`_member` resolves and decodes relative references within the archive. `_chapter_anchors` follows the manifest's navigation entries and maps top-level table-of-contents fragments to their XHTML member paths.",
+          "tourOrder": 3
+        },
+        {
+          "title": "Read the linear spine",
+          "lineRange": [
+            108,
+            140
+          ],
+          "explanation": "`read_chapters` loads the package document, resolves the spine entries through the manifest, and visits linear XHTML bodies in order. It numbers the extracted chapters and chooses the first heading or a generated title.",
+          "tourOrder": 3
+        }
+      ]
+    },
+    "audiobook_ai/speech.py": {
+      "overview": "This module derives English spoken forms and turns expected speech and recognized transcripts into comparable lists of words. The renderer receives the expanded text, and the transcript check uses the same expansion rules on both inputs.",
+      "sections": [
+        {
+          "title": "Define expansion patterns",
+          "lineRange": [
+            7,
+            22
+          ],
+          "explanation": "The lookup tables describe English number words, scales, and common titles. The compiled patterns recognize supported abbreviations, signed numbers, decimals, and word tokens with internal apostrophes.",
+          "tourOrder": 5
+        },
+        {
+          "title": "Speak numeric forms",
+          "lineRange": [
+            25,
+            49
+          ],
+          "explanation": "`_integer` handles small values and tens directly, then recurses over larger scales. `_number` keeps leading zeros by speaking digits individually, reads decimal digits individually, and prefixes signed values with the appropriate word.",
+          "tourOrder": 5
+        },
+        {
+          "title": "Normalize words for comparison",
+          "lineRange": [
+            52,
+            62
+          ],
+          "explanation": "`expected_speech` applies abbreviation and number substitutions to source text. `spoken_words` normalizes Unicode, case, and curly apostrophes before applying those expansions and collecting word tokens.",
+          "tourOrder": 5
+        }
+      ]
+    },
+    "docs/adr/0001-preserve-source-wording.md": {
+      "overview": "This decision describes how narration preserves the wording and order of selected EPUB text. It gives the passage model a basis for keeping a reference to the written text and deriving the words that should be spoken.",
+      "sections": [
+        {
+          "title": "State the preservation goal",
+          "lineRange": [
+            1,
+            1
+          ],
+          "explanation": "The heading identifies source wording as a design constraint. A listener should be able to compare the audiobook with the book.",
+          "tourOrder": 8
+        },
+        {
+          "title": "Derive ordinary spoken forms",
+          "lineRange": [
+            3,
+            3
+          ],
+          "explanation": "The decision keeps material such as delivery cues separate from source text and permits spoken forms for written numbers and abbreviations. Expected speech can guide transcript comparison while reviewers retain access to the original wording.",
+          "tourOrder": 8
+        }
+      ]
+    },
+    "docs/adr/0002-resume-at-passage-boundaries.md": {
+      "overview": "This decision describes the proposed persistence and reuse model for an interrupted conversion. It explains why the planned workflow would retain both lossless recordings and the decisions made about them.",
+      "sections": [
+        {
+          "title": "Choose a resume boundary",
+          "lineRange": [
+            1,
+            1
+          ],
+          "explanation": "The heading selects the passage boundary as the unit of resume. This gives the design a point at which completed work can be reused.",
+          "tourOrder": 8
+        },
+        {
+          "title": "Reuse audio and reviews",
+          "lineRange": [
+            3,
+            3
+          ],
+          "explanation": "The proposal would persist analysis, voice assignments, takes, transcripts, and review decisions locally. Changing a voice would rerender affected passages, changing pause or loudness would reuse existing takes, and each approval would remain tied to its original recording.",
+          "tourOrder": 8
+        }
+      ]
+    },
+    "docs/agents/domain.md": {
+      "overview": "Describes where the glossary and architecture decisions live and how to use their vocabulary and decisions when developing changes.",
+      "sections": []
+    },
+    "docs/agents/issue-tracker.md": {
+      "overview": "Documents repository conventions for GitHub issue operations, issue dependencies, and planning maps using the GitHub CLI.",
+      "sections": []
+    },
+    "docs/agents/triage-labels.md": {
+      "overview": "Maps the five triage roles used by agent skills to the corresponding labels in the repository's issue tracker.",
+      "sections": []
+    },
+    "docs/audiobook-conversion-spec.md": {
+      "overview": "This specification describes a reviewable audiobook conversion workflow. It extends the current source selection and checked export model with proposed casting, retries, listening review, resume, and mastering.",
+      "sections": [
+        {
+          "title": "Define the listening workflow",
+          "lineRange": [
+            3,
+            9
+          ],
+          "explanation": "The problem statement identifies transcription errors, uncertain speakers, and interrupted conversions as problems for listeners. The solution proposes passage-by-passage checks, previews during review, and local recovery of progress.",
+          "tourOrder": 8
+        },
+        {
+          "title": "Connect stories to outcomes",
+          "lineRange": [
+            11,
+            38
+          ],
+          "explanation": "The stories start with EPUB selection and source preservation, then describe the listener's decisions about voices, questionable takes, and final export. Later stories cover resuming work and reusing takes when changing a voice or mastering settings.",
+          "tourOrder": 8
+        },
+        {
+          "title": "Design decisions for reuse",
+          "lineRange": [
+            40,
+            47
+          ],
+          "explanation": "The proposal uses a passage as a unit of generation and retry, then associates a listener's approval with a specific take. Persisted state and lossless recordings would support reopening work and regenerating only affected audio.",
+          "tourOrder": 8
+        },
+        {
+          "title": "Plan observable workflow tests",
+          "lineRange": [
+            49,
+            56
+          ],
+          "explanation": "The testing section proposes using the public conversion operations with controlled generation and transcription to verify visible outcomes. The current workflow tests use these boundaries for EPUB reading, transcript checking, and export.",
+          "tourOrder": 8
+        },
+        {
+          "title": "Define scope and choices",
+          "lineRange": [
+            58,
+            68
+          ],
+          "explanation": "The target workflow centers on EPUB input and private MP3 output. The spec leaves choices such as storage, providers, retry limits, and mastering defaults open.",
+          "tourOrder": 8
+        }
+      ]
+    },
+    "example_data/alice-in-wonderland-chapter-1.epub": {
+      "overview": "Bundled one-chapter example of Alice in Wonderland with an EPUB package document, navigation, XHTML chapter content, and cover image.",
+      "sections": []
+    },
+    "example_data/alice-in-wonderland-chapter-1.txt": {
+      "overview": "Plain-text copy of Down the Rabbit-Hole, the first chapter of Alice in Wonderland and the content represented by the accompanying sample EPUB.",
+      "sections": []
+    },
+    "GLOSSARY.md": {
+      "overview": "The glossary defines the project's terms for source material, narration, validation, and listening review. Use it alongside the passage and take types to connect the implementation to the planned workflow.",
+      "sections": [
+        {
+          "title": "Source and expected speech",
+          "lineRange": [
+            7,
+            17
+          ],
+          "explanation": "Source Text records the selected wording and order from the EPUB. Expected Speech describes the ordinary spoken forms used for narration and comparison, including numbers and abbreviations.",
+          "tourOrder": 4
+        },
+        {
+          "title": "Passages and takes",
+          "lineRange": [
+            19,
+            23
+          ],
+          "explanation": "A Narration Passage is the text unit that goes through generation and checking. A Take is one recording of that passage, and the design gives each retry a fresh take.",
+          "tourOrder": 4
+        },
+        {
+          "title": "Casting and listening review",
+          "lineRange": [
+            25,
+            44
+          ],
+          "explanation": "The planned voice cast specifies a narrator and character voices. The remaining terms describe transcript comparison, listener assessment of flagged takes, previews, and final audio preparation.",
+          "tourOrder": 4
+        }
+      ]
+    },
+    "README.md": {
+      "overview": "The README explains how to prepare a local environment and convert selected English EPUB chapters into an MP3. Start here to see the commands and understand where Qwen3-TTS, FFmpeg, and optional Whisper fit.",
+      "sections": [
+        {
+          "title": "Local audiobook conversion",
+          "lineRange": [
+            1,
+            5
+          ],
+          "explanation": "The command-line workflow renders narration with the Qwen3-TTS checkpoint through MLX Audio and encodes the result with FFmpeg. The first conversion downloads the checkpoint, and a cached checkpoint can support later offline runs.",
+          "tourOrder": 1
+        },
+        {
+          "title": "Install the runtime",
+          "lineRange": [
+            7,
+            26
+          ],
+          "explanation": "The macOS and Asahi Linux examples both install the Python requirements in a virtual environment. On Linux the dependency manifest adds the MLX CPU backend, and the guide identifies the required glibc version.",
+          "tourOrder": 1
+        },
+        {
+          "title": "Select chapters and checks",
+          "lineRange": [
+            28,
+            43
+          ],
+          "explanation": "The first command prints chapter numbers for use with `--chapters`. The conversion commands show both transcript policies and how to select a preset voice.",
+          "tourOrder": 1
+        },
+        {
+          "title": "Passage checks and tests",
+          "lineRange": [
+            45,
+            51
+          ],
+          "explanation": "The workflow synthesizes each passage as a WAV and can transcribe each WAV with Whisper. The test command exercises the conversion path with a stubbed speech model and uses FFmpeg to handle the exported audio.",
+          "tourOrder": 1
+        }
+      ]
+    },
+    "requirements.txt": {
+      "overview": "This manifest declares the Python dependencies for local narration. The setup commands install it on both documented platforms, and one line selects an additional backend on Linux.",
+      "sections": [
+        {
+          "title": "Pin MLX Audio",
+          "lineRange": [
+            1,
+            1
+          ],
+          "explanation": "The exact version constraint selects MLX Audio 0.6.10. The CLI uses this library to load the Qwen3-TTS model and write generated audio.",
+          "tourOrder": 1
+        },
+        {
+          "title": "Select the CPU backend",
+          "lineRange": [
+            2,
+            2
+          ],
+          "explanation": "The Linux environment marker controls installation of the `mlx` dependency with the `cpu` extra. It lets the same manifest support the two documented platform setups.",
+          "tourOrder": 1
+        }
+      ]
+    },
+    "tests/test_conversion.py": {
+      "overview": "The workflow tests build a tiny EPUB and generate deterministic audio to test conversion without a live speech model. They cover chapter extraction, expected speech, transcript decisions, and the order and readability of exported MP3s.",
+      "sections": [
+        {
+          "title": "Construct the EPUB fixture",
+          "lineRange": [
+            17,
+            61
+          ],
+          "explanation": "The fixture defines a package manifest and an explicitly ordered spine with a non-linear item. Its XHTML includes inline markup, ancillary content, and two chapter anchors in one document to exercise the reader's treatment of each case.",
+          "tourOrder": 7
+        },
+        {
+          "title": "Stub speech and isolate files",
+          "lineRange": [
+            64,
+            103
+          ],
+          "explanation": "`Speech` generates a different tone for each synthesis request at a 24 kHz sample rate and returns predetermined transcripts. Each test uses a fresh EPUB and output path in a temporary directory.",
+          "tourOrder": 7
+        },
+        {
+          "title": "Verify passage order in audio",
+          "lineRange": [
+            105,
+            131
+          ],
+          "explanation": "The test submits chapter numbers in reverse order and asserts the source text and spoken expansion for the resulting passages. It decodes the MP3 and measures the frequency of each segment to verify audio order.",
+          "tourOrder": 7
+        },
+        {
+          "title": "Exercise export check policies",
+          "lineRange": [
+            133,
+            170
+          ],
+          "explanation": "Missing and mismatching transcripts block checked export, and the assertions verify that an existing destination survives. Explicit unchecked export still requires audio for every passage and produces a decodable MP3.",
+          "tourOrder": 7
+        },
+        {
+          "title": "Exercise the Qwen CLI",
+          "lineRange": [
+            172,
+            201
+          ],
+          "explanation": "The test patches the two MLX Audio imports and passes real CLI arguments to `main`. It confirms one checkpoint load, the sequence of English synthesis calls, and a readable MP3.",
+          "tourOrder": 7
+        }
+      ]
+    }
+  }
+}

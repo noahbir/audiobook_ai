@@ -6,11 +6,33 @@ import subprocess
 import tempfile
 import wave
 
-from . import Conversion, read_chapters
+from . import Conversion, VoiceCast, plan_voice_cast, read_chapters
+from .casting import PRESET_VOICES, preset_voice
 from .tts import load_cuda_speech, load_mlx_speech
 
 
 SPEECH_BACKENDS = {"mlx": load_mlx_speech, "cuda": load_cuda_speech}
+
+
+def review_voice_cast(proposal: VoiceCast) -> VoiceCast:
+    print(f"Review the proposed Voice Cast. Available presets: {', '.join(PRESET_VOICES)}.")
+
+    def choose(label: str, proposed: str) -> str:
+        while True:
+            choice = input(f"{label} [{proposed}]: ")
+            try:
+                return preset_voice(choice.strip() or proposed)
+            except ValueError as exc:
+                print(exc)
+
+    try:
+        narrator = choose("Narrator", proposal.narrator)
+        characters = {name: choose(name, voice) for name, voice in proposal.characters.items()}
+        if input("Approve this Voice Cast and generate audio? [y/N]: ").strip().lower() in {"y", "yes"}:
+            return VoiceCast(narrator, characters)
+    except (EOFError, KeyboardInterrupt):
+        pass
+    raise ValueError("Voice Cast approval was cancelled.")
 
 
 class WhisperTranscriber:
@@ -47,7 +69,10 @@ def main() -> None:
     convert.add_argument("source", type=Path)
     convert.add_argument("output", type=Path)
     convert.add_argument("--chapters", required=True, type=int, nargs="+", metavar="NUMBER")
-    convert.add_argument("--voice", required=True, help="Approve a Qwen3-TTS preset voice (e.g. Ryan or Aiden).")
+    convert.add_argument("--voice", help="Approve a single narrator, or suggest a narrator with --voice-cast.")
+    convert.add_argument(
+        "--voice-cast", action="store_true", help="Plan and approve character voices, even with --voice supplied.",
+    )
     convert.add_argument(
         "--backend", choices=SPEECH_BACKENDS, default="mlx",
         help="Run Qwen3-TTS with MLX (default for Apple Silicon) or CUDA (NVIDIA GPU).",
@@ -68,7 +93,15 @@ def main() -> None:
             raise ValueError("The output filename must end in .mp3.")
         transcribe = WhisperTranscriber(args.whisper_model).transcribe if args.whisper_model else None
         with tempfile.TemporaryDirectory(dir=args.output.parent) as directory:
-            conversion = Conversion(chapters, args.chapters, args.voice, Path(directory))
+            use_cast = args.voice_cast or args.voice is None
+            if use_cast:
+                print("Planning the Voice Cast with local Qwen3.5.", flush=True)
+            conversion = Conversion(
+                chapters, args.chapters, args.voice if args.voice is not None else "ryan", Path(directory),
+                cast_planner=plan_voice_cast if use_cast else None,
+            )
+            if (proposal := conversion.proposed_voice_cast) is not None:
+                conversion.approve_voice_cast(review_voice_cast(proposal))
             print(f"Loading local Qwen3-TTS with the {args.backend} backend.", flush=True)
             conversion.render(SPEECH_BACKENDS[args.backend](), transcribe)
             conversion.export(args.output, require_transcript_check=not args.skip_transcript_check)

@@ -49,24 +49,34 @@ python -m pip install -r requirements.txt
 
 ## Convert an EPUB
 
-List the chapters, select chapter numbers, and approve a preset narrator with `--voice`. Ryan and Aiden are the English-native presets. The MP3 follows the EPUB's reading order. [Qwen3-TTS speaker list](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice#supported-speakers)
+Install and start [Ollama](https://ollama.com/download) for Voice Cast planning. With Ollama listening locally on port 11434, pull the [Qwen3.5 9B Q4_K_M model](https://ollama.com/library/qwen3.5:9b-q4_K_M).
+
+```sh
+ollama pull qwen3.5:9b-q4_K_M
+```
+
+List the chapters and select the chapter numbers to convert. Qwen3.5 analyzes those chapters in EPUB reading order and proposes a Voice Cast. At the prompts, press Enter to keep each proposed voice or enter a different preset. Enter `yes` at the final prompt to approve the cast and start audio generation. Qwen3.5 is asked to unload after the last analysis batch, before Qwen3-TTS loads. [Qwen3-TTS speaker list](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice#supported-speakers)
 
 ```sh
 python -m audiobook_ai chapters book.epub
 python -m audiobook_ai convert book.epub book.mp3 \
-  --chapters 1 3 --voice Ryan --skip-transcript-check
+  --chapters 1 3 --skip-transcript-check
 ```
+
+Chapter titles, prose, and dialogue without a confident speaker assignment use the Narrator Voice. Each identified character uses the same approved preset across the selected chapters. Delivery cues mark passage boundaries. Audible delivery depends on the 0.6B TTS checkpoint and the spoken text.
+
+Ryan is the default Narrator Voice proposal. Use `--voice-cast --voice Aiden` to start with Aiden. For a single narrator with no Ollama requirement, pass `--voice Ryan` by itself.
 
 For checked conversion, install `whisper-cli` and download an English model such as `ggml-base.en.bin`. [whisper.cpp setup instructions](https://github.com/ggml-org/whisper.cpp)
 
 ```sh
 python -m audiobook_ai convert book.epub book.mp3 \
-  --chapters 1 3 --voice Ryan --whisper-model models/ggml-base.en.bin
+  --chapters 1 3 --whisper-model models/ggml-base.en.bin
 ```
 
 The chapter list uses linear XHTML spine entries, EPUB 3 chapter markup, and top-level EPUB 3 table-of-contents anchors. Each passage is synthesized as a WAV. With `--whisper-model`, each passage is transcribed independently. Word comparison ignores case and punctuation and expands common English titles and decimal numbers. If a transcript is missing or the words differ, checked conversion reports the affected passage numbers and exits without publishing an MP3.
 
-Run the workflow tests with Python and FFmpeg. The tests stub the TTS backends and can run without a GPU.
+Run the workflow tests with Python and FFmpeg. The tests stub Ollama and the TTS backends and can run without a GPU.
 
 ```sh
 python3 -m unittest discover -s tests -v

@@ -1,3 +1,5 @@
+import io
+import json
 import math
 from pathlib import Path
 import struct
@@ -10,8 +12,9 @@ from unittest.mock import Mock, call, patch
 import wave
 from zipfile import ZipFile
 
-from audiobook_ai import Conversion, ExportBlocked, read_chapters
+from audiobook_ai import Conversion, ExportBlocked, VoiceCast, plan_voice_cast, read_chapters
 from audiobook_ai.__main__ import main
+from audiobook_ai.epub import Chapter
 
 
 def write_epub(path: Path) -> None:
@@ -69,7 +72,7 @@ TRANSCRIPTS = [
     "chapter one", "Doctor Vale counted twelve steps", "Come in, she said",
     "Chapter 2", "Come in, she repeated. It was minus two degrees.",
 ]
-FREQUENCIES = [300, 450, 600, 750, 900]
+FREQUENCIES = [300, 450, 600, 750, 900, 1050, 1200]
 
 
 class Speech:
@@ -102,6 +105,18 @@ class ConversionTest(unittest.TestCase):
         write_epub(self.epub)
         self.output = self.directory / "book.mp3"
 
+    def assert_mp3_passage_order(self, count: int) -> None:
+        raw = subprocess.check_output([
+            "ffmpeg", "-v", "error", "-i", str(self.output), "-f", "s16le",
+            "-ac", "1", "-ar", "24000", "pipe:1",
+        ])
+        samples = struct.unpack(f"<{len(raw) // 2}h", raw)
+        self.assertAlmostEqual(len(samples), 6000 * count, delta=1152)
+        for index, frequency in enumerate(FREQUENCIES[:count]):
+            middle = samples[index * 6000 + 1800:index * 6000 + 4200]
+            crossings = sum(a < 0 <= b for a, b in zip(middle, middle[1:]))
+            self.assertAlmostEqual(crossings * 10, frequency, delta=10)
+
     def test_checks_selected_chapters_and_exports_in_spine_order(self) -> None:
         chapters = read_chapters(self.epub)
         self.assertEqual([(chapter.number, chapter.title) for chapter in chapters],
@@ -119,16 +134,7 @@ class ConversionTest(unittest.TestCase):
         self.assertTrue(all(take.passed for take in conversion.takes))
         conversion.export(self.output)
 
-        raw = subprocess.check_output([
-            "ffmpeg", "-v", "error", "-i", str(self.output), "-f", "s16le",
-            "-ac", "1", "-ar", "24000", "pipe:1",
-        ])
-        samples = struct.unpack(f"<{len(raw) // 2}h", raw)
-        self.assertAlmostEqual(len(samples), 6000 * len(FREQUENCIES), delta=1152)
-        for index, frequency in enumerate(FREQUENCIES):
-            middle = samples[index * 6000 + 1800:index * 6000 + 4200]
-            crossings = sum(a < 0 <= b for a, b in zip(middle, middle[1:]))
-            self.assertAlmostEqual(crossings * 10, frequency, delta=10)
+        self.assert_mp3_passage_order(len(SOURCE))
 
     def test_export_requires_every_check_and_preserves_existing_file(self) -> None:
         chapters = read_chapters(self.epub)
@@ -168,6 +174,132 @@ class ConversionTest(unittest.TestCase):
         conversion.export(self.output, require_transcript_check=False)
         subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-i", str(self.output), "-f", "null", "-"],
                        check=True)
+
+    def test_cli_approves_recurring_cast_before_rendering_checked_mp3(self) -> None:
+        speech = Speech([
+            "Chapter one", "Doctor Vale counted twelve steps", "Come in", "She said",
+            "Chapter two", "Come in", "She repeated it was minus two degrees",
+        ])
+        events = []
+        args = [
+            "audiobook_ai", "convert", str(self.epub), str(self.output),
+            "--chapters", "2", "1", "--whisper-model", "stub.bin",
+        ]
+
+        def chat(request, *, timeout):
+            payload = json.loads(request.data)
+            self.assertEqual(payload["model"], "qwen3.5:9b-q4_K_M")
+            context = json.loads(payload["messages"][-1]["content"])
+            blocks = context["blocks"]
+            chapters = {block["chapter"] for block in blocks}
+            events.append(("analysis", chapters, payload["keep_alive"]))
+            self.assertEqual(context["known_speakers"], {"Dr. Vale": "serena"} if 2 in chapters else {})
+            dialogue = [
+                {
+                    "block": block["number"], "text": "“Come in,”", "occurrence": 1,
+                    "speaker": "Dr. Vale" if block["chapter"] == 1 else "dr. vale",
+                    "voice": "Serena", "delivery": "whispered",
+                }
+                for block in blocks if block["text"].startswith("“Come in,”")
+            ]
+            return io.BytesIO(json.dumps({
+                "done": True, "message": {"content": json.dumps({"dialogue": dialogue})},
+            }).encode())
+
+        def approve(prompt):
+            events.append(("approval", prompt))
+            return next(answers)
+
+        def load_speech():
+            self.assertEqual(events[:2], [("analysis", {1}, "5m"), ("analysis", {2}, 0)])
+            self.assertEqual(len(events), 5)
+            self.assertIn("Dr. Vale [serena]", events[3][1])
+            return speech.generate
+
+        answers = iter(["Aiden", "Vivian", "yes"])
+        with (
+            patch.object(sys, "argv", args),
+            patch("audiobook_ai.casting.MAX_BATCH_CHARS", 60),
+            patch("audiobook_ai.casting.LOCAL_OLLAMA.open", side_effect=chat),
+            patch("builtins.input", side_effect=approve),
+            patch.dict("audiobook_ai.__main__.SPEECH_BACKENDS", {"mlx": load_speech}),
+            patch("audiobook_ai.__main__.WhisperTranscriber", return_value=speech),
+        ):
+            main()
+
+        self.assertEqual(speech.requests, [
+            ("Chapter one", "aiden"), ("Doctor Vale counted twelve steps.", "aiden"),
+            ("“Come in,”", "vivian"), ("she said.", "aiden"),
+            ("Chapter two", "aiden"), ("“Come in,”", "vivian"),
+            ("she repeated. It was minus two degrees.", "aiden"),
+        ])
+        self.assert_mp3_passage_order(len(speech.requests))
+
+    def test_cli_declining_cast_never_loads_tts(self) -> None:
+        args = [
+            "audiobook_ai", "convert", str(self.epub), str(self.output),
+            "--chapters", "1", "--skip-transcript-check",
+        ]
+        reply = io.BytesIO(json.dumps({
+            "done": True, "message": {"content": '{"dialogue": []}'},
+        }).encode())
+        load = Mock()
+        with (
+            patch.object(sys, "argv", args),
+            patch("audiobook_ai.casting.LOCAL_OLLAMA.open", return_value=reply),
+            patch("builtins.input", side_effect=["", "no"]),
+            patch.dict("audiobook_ai.__main__.SPEECH_BACKENDS", {"mlx": load}),
+            patch.object(sys.stderr, "write") as stderr, self.assertRaises(SystemExit) as error,
+        ):
+            main()
+        self.assertEqual(error.exception.code, 1)
+        self.assertIn("Voice Cast approval was cancelled", stderr.call_args.args[0])
+        load.assert_not_called()
+        self.assertFalse(self.output.exists())
+
+    def test_delivery_cues_split_exact_source_and_require_approval(self) -> None:
+        text = "“Come in. Sit down!”"
+        chapter = Chapter(1, "Chapter 1", ("Chapter 1", text))
+        cues = [
+            {
+                "block": 2, "text": excerpt, "occurrence": 1,
+                "speaker": "Dr. Vale", "voice": "Serena", "delivery": delivery,
+            }
+            for excerpt, delivery in [("“Come in.", "whispered"), ("Sit down!”", "shouted")]
+        ]
+        reply = io.BytesIO(json.dumps({
+            "done": True, "message": {"content": json.dumps({"dialogue": cues})},
+        }).encode())
+        with patch("audiobook_ai.casting.LOCAL_OLLAMA.open", return_value=reply):
+            conversion = Conversion([chapter], [1], "ryan", self.directory, cast_planner=plan_voice_cast)
+
+        generate = Mock()
+        with self.assertRaisesRegex(ValueError, "Approve the Voice Cast"):
+            conversion.render(generate)
+        generate.assert_not_called()
+        conversion.approve_voice_cast(VoiceCast("aiden", {"Dr. Vale": "vivian"}))
+        title, first, second = conversion.passages
+        self.assertEqual(title.voice, "aiden")
+        self.assertEqual(first.source_text + second.source_text, text)
+        self.assertEqual([first.delivery, second.delivery], ["whispered", "shouted"])
+        self.assertEqual([first.voice, second.voice], ["vivian", "vivian"])
+
+    def test_cast_rejects_rewritten_dialogue_and_dialogue_on_titles(self) -> None:
+        chapters = read_chapters(self.epub)
+        for block, text in [(1, "Chapter 1"), (3, "“Go away,”")]:
+            with self.subTest(block=block):
+                cue = {
+                    "block": block, "text": text, "occurrence": 1,
+                    "speaker": "Dr. Vale", "voice": "Serena", "delivery": "neutral",
+                }
+                reply = io.BytesIO(json.dumps({
+                    "done": True, "message": {"content": json.dumps({"dialogue": [cue]})},
+                }).encode())
+                with (
+                    patch("audiobook_ai.casting.LOCAL_OLLAMA.open", return_value=reply),
+                    self.assertRaisesRegex(ValueError, "does not match the Source Text"),
+                ):
+                    Conversion(chapters, [1], "ryan", self.directory, cast_planner=plan_voice_cast)
 
     def test_cli_loads_qwen_once_and_exports_selected_passages(self) -> None:
         speech = Speech([])

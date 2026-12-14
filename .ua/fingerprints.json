@@ -1,0 +1,756 @@
+{
+  "version": "1.0.0",
+  "gitCommitHash": "8ab99b2e110ec9e1d77eab911657e00cc1788f6a",
+  "generatedAt": "2026-12-11T12:38:37.261Z",
+  "files": {
+    ".scratch/audiobook-conversion/issues/01-export-checked-audiobook.md": {
+      "filePath": ".scratch/audiobook-conversion/issues/01-export-checked-audiobook.md",
+      "contentHash": "dabde64c6b3bfb736c2586b984130b168798f7e420f9bf7d4e4ae132df38cc2a",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 13,
+      "hasStructuralAnalysis": false
+    },
+    ".scratch/audiobook-conversion/issues/02-approve-voice-cast.md": {
+      "filePath": ".scratch/audiobook-conversion/issues/02-approve-voice-cast.md",
+      "contentHash": "d8121641bf987212d6b26ea802fefcda5a62d96293258921ce4b9cd3affbd5b6",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 13,
+      "hasStructuralAnalysis": false
+    },
+    ".scratch/audiobook-conversion/issues/03-retry-and-review-takes.md": {
+      "filePath": ".scratch/audiobook-conversion/issues/03-retry-and-review-takes.md",
+      "contentHash": "3261f9cf1a179cc959888caf32496f142db4673799a0cb89e310d56a759aa4c6",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 15,
+      "hasStructuralAnalysis": false
+    },
+    ".scratch/audiobook-conversion/issues/04-review-unresolved-speakers.md": {
+      "filePath": ".scratch/audiobook-conversion/issues/04-review-unresolved-speakers.md",
+      "contentHash": "44adb6a177d2d3f1819b8b72f1ff34d9c7a23c894992f4bbc4783c35008e203e",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 13,
+      "hasStructuralAnalysis": false
+    },
+    ".scratch/audiobook-conversion/issues/05-resume-conversion.md": {
+      "filePath": ".scratch/audiobook-conversion/issues/05-resume-conversion.md",
+      "contentHash": "067f8c6ff2091b980fef5f07042a1c76bbf897c035343ec195b56c7f2aeff039",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 13,
+      "hasStructuralAnalysis": false
+    },
+    ".scratch/audiobook-conversion/issues/06-regenerate-after-voice-change.md": {
+      "filePath": ".scratch/audiobook-conversion/issues/06-regenerate-after-voice-change.md",
+      "contentHash": "21f9ac0b47d4aa109cb51bc7d87a4edd762f8989387180fc7b4690b061e95dae",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 13,
+      "hasStructuralAnalysis": false
+    },
+    ".scratch/audiobook-conversion/issues/07-adjust-mastering.md": {
+      "filePath": ".scratch/audiobook-conversion/issues/07-adjust-mastering.md",
+      "contentHash": "b085ecb7679200f744378a50678b469dfc93bbe44f7098ee872ff0f0de2b81bb",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 12,
+      "hasStructuralAnalysis": false
+    },
+    "AGENTS.md": {
+      "filePath": "AGENTS.md",
+      "contentHash": "0f73b8fe1ef1ed17eec8c7f9269f4527765dbcaee3c0f75d453b349681955b2d",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 14,
+      "hasStructuralAnalysis": false
+    },
+    "GLOSSARY.md": {
+      "filePath": "GLOSSARY.md",
+      "contentHash": "d22fa2710e93064d1fc3b64631d4c194b1f6d5f5b60325fe9bcfba94c3d5214f",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 45,
+      "hasStructuralAnalysis": false
+    },
+    "README.md": {
+      "filePath": "README.md",
+      "contentHash": "0c54ba2c0bec962fdeffd24bcf2d769c603044f339c0f59650c3ab63cf979148",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 52,
+      "hasStructuralAnalysis": false
+    },
+    "audiobook_ai/__init__.py": {
+      "filePath": "audiobook_ai/__init__.py",
+      "contentHash": "d315236e2e6444fcc74d1ed63dc21e3c4c1939907c59f41fba1d80bcf6825e99",
+      "functions": [],
+      "classes": [],
+      "imports": [
+        {
+          "source": ".conversion",
+          "specifiers": [
+            "Conversion",
+            "ExportBlocked"
+          ]
+        },
+        {
+          "source": ".epub",
+          "specifiers": [
+            "read_chapters"
+          ]
+        }
+      ],
+      "exports": [],
+      "totalLines": 5,
+      "hasStructuralAnalysis": true
+    },
+    "audiobook_ai/__main__.py": {
+      "filePath": "audiobook_ai/__main__.py",
+      "contentHash": "e583ac805df1dacf1f42c5a3585fba12a02edd04e91f67dfa74f11cdb4b8e927",
+      "functions": [
+        {
+          "name": "load_qwen_speech",
+          "params": [],
+          "returnType": "Callable[[str, str, Path], None]",
+          "exported": true,
+          "lineCount": 22
+        },
+        {
+          "name": "main",
+          "params": [],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 33
+        }
+      ],
+      "classes": [
+        {
+          "name": "WhisperTranscriber",
+          "methods": [
+            "__init__",
+            "transcribe"
+          ],
+          "properties": [],
+          "exported": true,
+          "lineCount": 23
+        }
+      ],
+      "imports": [
+        {
+          "source": "argparse",
+          "specifiers": [
+            "argparse"
+          ]
+        },
+        {
+          "source": "collections.abc",
+          "specifiers": [
+            "Callable"
+          ]
+        },
+        {
+          "source": "pathlib",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "subprocess",
+          "specifiers": [
+            "subprocess"
+          ]
+        },
+        {
+          "source": "tempfile",
+          "specifiers": [
+            "tempfile"
+          ]
+        },
+        {
+          "source": "wave",
+          "specifiers": [
+            "wave"
+          ]
+        },
+        {
+          "source": ".",
+          "specifiers": [
+            "Conversion",
+            "read_chapters"
+          ]
+        }
+      ],
+      "exports": [
+        "load_qwen_speech",
+        "WhisperTranscriber",
+        "main"
+      ],
+      "totalLines": 102,
+      "hasStructuralAnalysis": true
+    },
+    "audiobook_ai/conversion.py": {
+      "filePath": "audiobook_ai/conversion.py",
+      "contentHash": "ec878ccf1fd595d92f6b14d3741a31fe79dc6a9175e93a1edd2794094ba42ac6",
+      "functions": [
+        {
+          "name": "_passage_text",
+          "params": [
+            "block"
+          ],
+          "returnType": "Iterator[str]",
+          "exported": true,
+          "lineCount": 11
+        }
+      ],
+      "classes": [
+        {
+          "name": "Passage",
+          "methods": [],
+          "properties": [
+            "chapter",
+            "source_text",
+            "expected_speech"
+          ],
+          "exported": true,
+          "lineCount": 4
+        },
+        {
+          "name": "Take",
+          "methods": [],
+          "properties": [
+            "transcript",
+            "passed"
+          ],
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "ExportBlocked",
+          "methods": [],
+          "properties": [],
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "Conversion",
+          "methods": [
+            "__init__",
+            "passages",
+            "takes",
+            "render",
+            "export"
+          ],
+          "properties": [],
+          "exported": true,
+          "lineCount": 86
+        }
+      ],
+      "imports": [
+        {
+          "source": "collections.abc",
+          "specifiers": [
+            "Callable",
+            "Iterator",
+            "Sequence"
+          ]
+        },
+        {
+          "source": "dataclasses",
+          "specifiers": [
+            "dataclass"
+          ]
+        },
+        {
+          "source": "pathlib",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "subprocess",
+          "specifiers": [
+            "subprocess"
+          ]
+        },
+        {
+          "source": "tempfile",
+          "specifiers": [
+            "tempfile"
+          ]
+        },
+        {
+          "source": "wave",
+          "specifiers": [
+            "wave"
+          ]
+        },
+        {
+          "source": ".epub",
+          "specifiers": [
+            "Chapter"
+          ]
+        },
+        {
+          "source": ".speech",
+          "specifiers": [
+            "expected_speech",
+            "spoken_words"
+          ]
+        }
+      ],
+      "exports": [
+        "Passage",
+        "Take",
+        "ExportBlocked",
+        "_passage_text",
+        "Conversion"
+      ],
+      "totalLines": 130,
+      "hasStructuralAnalysis": true
+    },
+    "audiobook_ai/epub.py": {
+      "filePath": "audiobook_ai/epub.py",
+      "contentHash": "e0acefcc88572ac12e2649867fa83c007b9fe9849c8b9002555cb6b210d1e9f6",
+      "functions": [
+        {
+          "name": "_tag",
+          "params": [
+            "element"
+          ],
+          "returnType": "str",
+          "exported": true,
+          "lineCount": 2
+        },
+        {
+          "name": "_ancillary",
+          "params": [
+            "element"
+          ],
+          "returnType": "bool",
+          "exported": true,
+          "lineCount": 11
+        },
+        {
+          "name": "_document_chapters",
+          "params": [
+            "body",
+            "anchors"
+          ],
+          "returnType": "list[list[tuple[str, str]]]",
+          "exported": true,
+          "lineCount": 33
+        },
+        {
+          "name": "_member",
+          "params": [
+            "relative_to",
+            "href"
+          ],
+          "returnType": "str",
+          "exported": true,
+          "lineCount": 5
+        },
+        {
+          "name": "_chapter_anchors",
+          "params": [
+            "book",
+            "package_path",
+            "manifest"
+          ],
+          "returnType": "dict[str, set[str]]",
+          "exported": true,
+          "lineCount": 16
+        },
+        {
+          "name": "read_chapters",
+          "params": [
+            "source"
+          ],
+          "returnType": "tuple[Chapter, ...]",
+          "exported": true,
+          "lineCount": 33
+        }
+      ],
+      "classes": [
+        {
+          "name": "Chapter",
+          "methods": [],
+          "properties": [
+            "number",
+            "title",
+            "blocks"
+          ],
+          "exported": true,
+          "lineCount": 4
+        }
+      ],
+      "imports": [
+        {
+          "source": "dataclasses",
+          "specifiers": [
+            "dataclass"
+          ]
+        },
+        {
+          "source": "pathlib",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "posixpath",
+          "specifiers": [
+            "posixpath"
+          ]
+        },
+        {
+          "source": "re",
+          "specifiers": [
+            "re"
+          ]
+        },
+        {
+          "source": "urllib.parse",
+          "specifiers": [
+            "unquote",
+            "urlsplit"
+          ]
+        },
+        {
+          "source": "xml.etree",
+          "specifiers": [
+            "ElementTree"
+          ]
+        },
+        {
+          "source": "zipfile",
+          "specifiers": [
+            "BadZipFile",
+            "ZipFile"
+          ]
+        }
+      ],
+      "exports": [
+        "Chapter",
+        "_tag",
+        "_ancillary",
+        "_document_chapters",
+        "_member",
+        "_chapter_anchors",
+        "read_chapters"
+      ],
+      "totalLines": 141,
+      "hasStructuralAnalysis": true
+    },
+    "audiobook_ai/speech.py": {
+      "filePath": "audiobook_ai/speech.py",
+      "contentHash": "e55cb33b63a241fd46f69c878abcee9e2e9e6a921211486b4ee03c47cdf40dd1",
+      "functions": [
+        {
+          "name": "_integer",
+          "params": [
+            "value"
+          ],
+          "returnType": "str",
+          "exported": true,
+          "lineCount": 12
+        },
+        {
+          "name": "_number",
+          "params": [
+            "match"
+          ],
+          "returnType": "str",
+          "exported": true,
+          "lineCount": 11
+        },
+        {
+          "name": "expected_speech",
+          "params": [
+            "text"
+          ],
+          "returnType": "str",
+          "exported": true,
+          "lineCount": 6
+        },
+        {
+          "name": "spoken_words",
+          "params": [
+            "text"
+          ],
+          "returnType": "list[str]",
+          "exported": true,
+          "lineCount": 3
+        }
+      ],
+      "classes": [],
+      "imports": [
+        {
+          "source": "re",
+          "specifiers": [
+            "re"
+          ]
+        },
+        {
+          "source": "unicodedata",
+          "specifiers": [
+            "unicodedata"
+          ]
+        }
+      ],
+      "exports": [
+        "_integer",
+        "_number",
+        "expected_speech",
+        "spoken_words"
+      ],
+      "totalLines": 63,
+      "hasStructuralAnalysis": true
+    },
+    "docs/adr/0001-preserve-source-wording.md": {
+      "filePath": "docs/adr/0001-preserve-source-wording.md",
+      "contentHash": "d41256ffd1c8856c9e750bf053e84e3b34b17b45ea99b46420201c80223bdc60",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 4,
+      "hasStructuralAnalysis": false
+    },
+    "docs/adr/0002-resume-at-passage-boundaries.md": {
+      "filePath": "docs/adr/0002-resume-at-passage-boundaries.md",
+      "contentHash": "cdd6f5be4e2c930268fbf6670682f21602f018bd4a74af5ccbbee1c65ce16f44",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 4,
+      "hasStructuralAnalysis": false
+    },
+    "docs/agents/domain.md": {
+      "filePath": "docs/agents/domain.md",
+      "contentHash": "77987ccbe6569b0aeb285f61eecda877e07be5221036f6cc7f60b6a16e807b64",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 16,
+      "hasStructuralAnalysis": false
+    },
+    "docs/agents/issue-tracker.md": {
+      "filePath": "docs/agents/issue-tracker.md",
+      "contentHash": "93f11e2a4e9e6f32d7b467bfe5fb57c099de1b122a2a5c1a25a47914c8481cf4",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 51,
+      "hasStructuralAnalysis": false
+    },
+    "docs/agents/triage-labels.md": {
+      "filePath": "docs/agents/triage-labels.md",
+      "contentHash": "a22740efb8103639f5442e2b8f891e224aa0686a495bd4d1f1d43ac7d18910e0",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 16,
+      "hasStructuralAnalysis": false
+    },
+    "docs/audiobook-conversion-spec.md": {
+      "filePath": "docs/audiobook-conversion-spec.md",
+      "contentHash": "db67304dfcea630f55bfe3b59d9989a42dfe96bd0fac2d353f6f82566beac121",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 69,
+      "hasStructuralAnalysis": false
+    },
+    "example_data/alice-in-wonderland-chapter-1.epub": {
+      "filePath": "example_data/alice-in-wonderland-chapter-1.epub",
+      "contentHash": "9366a95226718710f1b9fa6adb07ebaae7902053a103d251da6fb8e4921312f7",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 141,
+      "hasStructuralAnalysis": false
+    },
+    "example_data/alice-in-wonderland-chapter-1.txt": {
+      "filePath": "example_data/alice-in-wonderland-chapter-1.txt",
+      "contentHash": "e36347c96e803493712f2a3f96d2da8b55fa6d123e925482cc06778a24e8a54f",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 210,
+      "hasStructuralAnalysis": false
+    },
+    "requirements.txt": {
+      "filePath": "requirements.txt",
+      "contentHash": "673f5b3f48715e3ae0739e819e70447d40e5d9d0d30cec8a674fa99bb69a821e",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 3,
+      "hasStructuralAnalysis": false
+    },
+    "tests/test_conversion.py": {
+      "filePath": "tests/test_conversion.py",
+      "contentHash": "d580664bd552c73aa8fa352369d61faae6b8bb0b89933e817e39c0b406cb15a9",
+      "functions": [
+        {
+          "name": "write_epub",
+          "params": [
+            "path"
+          ],
+          "returnType": "None",
+          "exported": true,
+          "lineCount": 45
+        }
+      ],
+      "classes": [
+        {
+          "name": "Speech",
+          "methods": [
+            "__init__",
+            "generate",
+            "transcribe"
+          ],
+          "properties": [],
+          "exported": true,
+          "lineCount": 19
+        },
+        {
+          "name": "ConversionTest",
+          "methods": [
+            "setUp",
+            "test_checks_selected_chapters_and_exports_in_spine_order",
+            "test_export_requires_every_check_and_preserves_existing_file",
+            "test_exports_unchecked_audio_only_when_explicitly_requested",
+            "test_cli_loads_qwen_once_and_exports_selected_passages"
+          ],
+          "properties": [],
+          "exported": true,
+          "lineCount": 106
+        }
+      ],
+      "imports": [
+        {
+          "source": "math",
+          "specifiers": [
+            "math"
+          ]
+        },
+        {
+          "source": "pathlib",
+          "specifiers": [
+            "Path"
+          ]
+        },
+        {
+          "source": "struct",
+          "specifiers": [
+            "struct"
+          ]
+        },
+        {
+          "source": "subprocess",
+          "specifiers": [
+            "subprocess"
+          ]
+        },
+        {
+          "source": "sys",
+          "specifiers": [
+            "sys"
+          ]
+        },
+        {
+          "source": "tempfile",
+          "specifiers": [
+            "tempfile"
+          ]
+        },
+        {
+          "source": "types",
+          "specifiers": [
+            "SimpleNamespace"
+          ]
+        },
+        {
+          "source": "unittest",
+          "specifiers": [
+            "unittest"
+          ]
+        },
+        {
+          "source": "unittest.mock",
+          "specifiers": [
+            "Mock",
+            "call",
+            "patch"
+          ]
+        },
+        {
+          "source": "wave",
+          "specifiers": [
+            "wave"
+          ]
+        },
+        {
+          "source": "zipfile",
+          "specifiers": [
+            "ZipFile"
+          ]
+        },
+        {
+          "source": "audiobook_ai",
+          "specifiers": [
+            "Conversion",
+            "ExportBlocked",
+            "read_chapters"
+          ]
+        },
+        {
+          "source": "audiobook_ai.__main__",
+          "specifiers": [
+            "main"
+          ]
+        }
+      ],
+      "exports": [
+        "write_epub",
+        "Speech",
+        "ConversionTest"
+      ],
+      "totalLines": 206,
+      "hasStructuralAnalysis": true
+    }
+  }
+}

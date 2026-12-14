@@ -1,6 +1,6 @@
 """Read selectable chapters in EPUB spine order."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 import posixpath
 import re
@@ -26,6 +26,7 @@ class Chapter:
     number: int
     title: str
     blocks: tuple[str, ...]
+    heading_blocks: tuple[int, ...] | None = field(default=None, compare=False)
 
 
 def _tag(element: ET.Element) -> str:
@@ -132,7 +133,8 @@ def read_chapters(source: Path) -> tuple[Chapter, ...]:
                 for chapter in _document_chapters(body, anchors.get(filename, set())):
                     number = len(chapters) + 1
                     title = next((text for kind, text in chapter if kind in HEADINGS), f"Chapter {number}")
-                    chapters.append(Chapter(number, title, tuple(text for _, text in chapter)))
+                    headings = tuple(index for index, (kind, _) in enumerate(chapter) if kind in HEADINGS)
+                    chapters.append(Chapter(number, title, tuple(text for _, text in chapter), headings))
     except (BadZipFile, ET.ParseError, KeyError) as exc:
         raise ValueError(f"Invalid or unsupported EPUB: {source}") from exc
     if not chapters:
