@@ -222,7 +222,7 @@ class ConversionTest(unittest.TestCase):
             patch("audiobook_ai.casting.MAX_BATCH_CHARS", 60),
             patch("audiobook_ai.casting.LOCAL_OLLAMA.open", side_effect=chat),
             patch("builtins.input", side_effect=approve),
-            patch.dict("audiobook_ai.__main__.SPEECH_BACKENDS", {"mlx": load_speech}),
+            patch("audiobook_ai.__main__.load_cuda_speech", side_effect=load_speech),
             patch("audiobook_ai.__main__.WhisperTranscriber", return_value=speech),
         ):
             main()
@@ -248,7 +248,7 @@ class ConversionTest(unittest.TestCase):
             patch.object(sys, "argv", args),
             patch("audiobook_ai.casting.LOCAL_OLLAMA.open", return_value=reply),
             patch("builtins.input", side_effect=["", "no"]),
-            patch.dict("audiobook_ai.__main__.SPEECH_BACKENDS", {"mlx": load}),
+            patch("audiobook_ai.__main__.load_cuda_speech", load),
             patch.object(sys.stderr, "write") as stderr, self.assertRaises(SystemExit) as error,
         ):
             main()
@@ -301,37 +301,6 @@ class ConversionTest(unittest.TestCase):
                 ):
                     Conversion(chapters, [1], "ryan", self.directory, cast_planner=plan_voice_cast)
 
-    def test_cli_loads_qwen_once_and_exports_selected_passages(self) -> None:
-        speech = Speech([])
-
-        def write_wav(target: Path, text: str, sample_rate: int) -> None:
-            self.assertEqual(sample_rate, 24000)
-            speech.generate(text, "ryan", target)
-
-        model = Mock()
-        model.generate_custom_voice.side_effect = lambda text, **kwargs: iter(
-            [SimpleNamespace(audio=text, sample_rate=24000)]
-        )
-        load = Mock(return_value=model)
-        modules = {
-            "mlx_audio.audio_io": SimpleNamespace(write=write_wav),
-            "mlx_audio.tts.utils": SimpleNamespace(load_model=load),
-        }
-        args = [
-            "audiobook_ai", "convert", str(self.epub), str(self.output),
-            "--chapters", "1", "--voice", "Ryan", "--skip-transcript-check",
-        ]
-        with patch.dict(sys.modules, modules), patch.object(sys, "argv", args):
-            main()
-
-        load.assert_called_once_with("mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit")
-        self.assertEqual(model.generate_custom_voice.call_args_list, [
-            call(text, speaker="ryan", language="English", stream=False)
-            for text in ("Chapter one", "Doctor Vale counted twelve steps.", "“Come in,” she said.")
-        ])
-        subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-i", str(self.output), "-f", "null", "-"],
-                       check=True)
-
     def test_cli_loads_cuda_qwen_once_and_exports_selected_passages(self) -> None:
         speech = Speech([])
 
@@ -349,13 +318,13 @@ class ConversionTest(unittest.TestCase):
         )
         bfloat16 = object()
         modules = {
-            "torch": SimpleNamespace(cuda=cuda, bfloat16=bfloat16),
+            "torch": SimpleNamespace(version=SimpleNamespace(cuda="12.8"), cuda=cuda, bfloat16=bfloat16),
             "qwen_tts": SimpleNamespace(Qwen3TTSModel=SimpleNamespace(from_pretrained=load)),
             "soundfile": SimpleNamespace(write=write_wav),
         }
         args = [
             "audiobook_ai", "convert", str(self.epub), str(self.output),
-            "--chapters", "1", "--voice", "Aiden", "--backend", "cuda", "--skip-transcript-check",
+            "--chapters", "1", "--voice", "Aiden", "--skip-transcript-check",
         ]
         with patch.dict(sys.modules, modules), patch.object(sys, "argv", args):
             main()
@@ -376,19 +345,24 @@ class ConversionTest(unittest.TestCase):
             "audiobook_ai", "convert", str(self.epub), str(self.output),
             "--chapters", "1", "--voice", "Aiden", "--backend", "cuda", "--skip-transcript-check",
         ]
-        modules = {
-            "torch": SimpleNamespace(cuda=SimpleNamespace(is_available=lambda: False)),
-            "qwen_tts": None,
-        }
-        with (
-            patch.dict(sys.modules, modules), patch.object(sys, "argv", args),
-            patch.object(sys.stderr, "write") as stderr, self.assertRaises(SystemExit) as error,
-        ):
-            main()
+        for cuda_version, gpu_available in [("12.8", False), (None, True)]:
+            with self.subTest(cuda_version=cuda_version, gpu_available=gpu_available):
+                modules = {
+                    "torch": SimpleNamespace(
+                        version=SimpleNamespace(cuda=cuda_version),
+                        cuda=SimpleNamespace(is_available=Mock(return_value=gpu_available)),
+                    ),
+                    "qwen_tts": None,
+                }
+                with (
+                    patch.dict(sys.modules, modules), patch.object(sys, "argv", args),
+                    patch.object(sys.stderr, "write") as stderr, self.assertRaises(SystemExit) as error,
+                ):
+                    main()
 
-        self.assertEqual(error.exception.code, 1)
-        self.assertIn("PyTorch cannot access a CUDA GPU", stderr.call_args.args[0])
-        self.assertFalse(self.output.exists())
+                self.assertEqual(error.exception.code, 1)
+                self.assertIn("PyTorch cannot access a CUDA GPU", stderr.call_args.args[0])
+                self.assertFalse(self.output.exists())
 
 
 if __name__ == "__main__":

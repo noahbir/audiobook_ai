@@ -61,19 +61,10 @@
       "overview": "This module runs when the listener calls `python -m audiobook_ai`. It parses commands, wires the local Qwen3-TTS and optional Whisper adapters into `Conversion`, and reports command failures.",
       "sections": [
         {
-          "title": "Load the speech model",
-          "lineRange": [
-            13,
-            37
-          ],
-          "explanation": "The adapter imports MLX Audio on demand, loads the configured checkpoint once, and closes over that model in `generate`. The callable uses the normalized speaker name and requests one complete English recording for the target WAV.",
-          "tourOrder": 5
-        },
-        {
           "title": "Transcribe a passage WAV",
           "lineRange": [
-            40,
-            62
+            35,
+            57
           ],
           "explanation": "The constructor validates the supplied model path. Each transcription converts the passage to mono 16 kHz PCM with FFmpeg, invokes `whisper-cli`, and reads the transcript text when the command produces it.",
           "tourOrder": 5
@@ -81,8 +72,8 @@
         {
           "title": "Define the subcommands",
           "lineRange": [
-            65,
-            78
+            60,
+            77
           ],
           "explanation": "`chapters` takes a source EPUB, and `convert` also takes an output, selected chapter numbers, and an approved narrator voice. A required mutually exclusive group makes the listener choose either a Whisper model or the explicit skip option.",
           "tourOrder": 2
@@ -90,8 +81,8 @@
         {
           "title": "Run the conversion",
           "lineRange": [
-            80,
-            97
+            79,
+            104
           ],
           "explanation": "Both commands read the EPUB, and `chapters` prints the resulting numbers and titles. The conversion branch validates the MP3 suffix, creates a temporary workspace nearby, and calls `render` and `export` with the chosen check policy.",
           "tourOrder": 2
@@ -99,8 +90,8 @@
         {
           "title": "Invoke the entry point",
           "lineRange": [
-            100,
-            101
+            107,
+            108
           ],
           "explanation": "The module guard calls `main` when Python executes this module as a command. Tests can import `main` and invoke it with controlled arguments.",
           "tourOrder": 2
@@ -385,25 +376,25 @@
           "title": "Local audiobook conversion",
           "lineRange": [
             1,
-            5
+            3
           ],
-          "explanation": "The command-line workflow renders narration with the Qwen3-TTS checkpoint through MLX Audio and encodes the result with FFmpeg. The first conversion downloads the checkpoint, and a cached checkpoint can support later offline runs.",
+          "explanation": "The CLI synthesizes narration with Qwen3-TTS on an NVIDIA GPU and encodes the result with FFmpeg.",
           "tourOrder": 1
         },
         {
           "title": "Install the runtime",
           "lineRange": [
-            7,
-            26
+            5,
+            25
           ],
-          "explanation": "The macOS and Asahi Linux examples both install the Python requirements in a virtual environment. On Linux the dependency manifest adds the MLX CPU backend, and the guide identifies the required glibc version.",
+          "explanation": "The setup uses an NVIDIA driver, FFmpeg, CUDA-enabled PyTorch, and Qwen3-TTS. The first conversion downloads the checkpoint for later reuse.",
           "tourOrder": 1
         },
         {
           "title": "Select chapters and checks",
           "lineRange": [
-            28,
-            43
+            27,
+            52
           ],
           "explanation": "The first command prints chapter numbers for use with `--chapters`. The conversion commands show both transcript policies and how to select a preset voice.",
           "tourOrder": 1
@@ -411,33 +402,10 @@
         {
           "title": "Passage checks and tests",
           "lineRange": [
-            45,
-            51
+            54,
+            60
           ],
           "explanation": "The workflow synthesizes each passage as a WAV and can transcribe each WAV with Whisper. The test command exercises the conversion path with a stubbed speech model and uses FFmpeg to handle the exported audio.",
-          "tourOrder": 1
-        }
-      ]
-    },
-    "requirements.txt": {
-      "overview": "This manifest declares the Python dependencies for local narration. The setup commands install it on both documented platforms, and one line selects an additional backend on Linux.",
-      "sections": [
-        {
-          "title": "Pin MLX Audio",
-          "lineRange": [
-            1,
-            1
-          ],
-          "explanation": "The exact version constraint selects MLX Audio 0.6.10. The CLI uses this library to load the Qwen3-TTS model and write generated audio.",
-          "tourOrder": 1
-        },
-        {
-          "title": "Select the CPU backend",
-          "lineRange": [
-            2,
-            2
-          ],
-          "explanation": "The Linux environment marker controls installation of the `mlx` dependency with the `cpu` extra. It lets the same manifest support the two documented platform setups.",
           "tourOrder": 1
         }
       ]
@@ -484,11 +452,39 @@
         {
           "title": "Exercise the Qwen CLI",
           "lineRange": [
-            172,
-            201
+            304,
+            341
           ],
-          "explanation": "The test patches the two MLX Audio imports and passes real CLI arguments to `main`. It confirms one checkpoint load, the sequence of English synthesis calls, and a readable MP3.",
+          "explanation": "The test substitutes PyTorch, Qwen3-TTS, and SoundFile and invokes the CLI with no backend flag. It verifies one CUDA model load, a synthesis call per passage, and a decodable MP3.",
           "tourOrder": 7
+        }
+      ]
+    },
+    "audiobook_ai/tts.py": {
+      "overview": "Loads Qwen3-TTS on an NVIDIA GPU and synthesizes Narration Passages.",
+      "sections": [
+        {
+          "title": "Load the speech model",
+          "lineRange": [
+            7,
+            43
+          ],
+          "explanation": "The adapter checks for NVIDIA CUDA support in PyTorch and loads the Qwen3-TTS checkpoint once. The returned callable requests a complete English recording for each passage and saves it as a PCM WAV.",
+          "tourOrder": 5
+        }
+      ]
+    },
+    "requirements-cuda.txt": {
+      "overview": "This manifest pins the Qwen3-TTS package. The setup installs CUDA-enabled PyTorch before installing the manifest.",
+      "sections": [
+        {
+          "title": "Pin Qwen3-TTS",
+          "lineRange": [
+            1,
+            1
+          ],
+          "explanation": "The version constraint selects qwen-tts 0.1.1 for local speech synthesis.",
+          "tourOrder": 1
         }
       ]
     }

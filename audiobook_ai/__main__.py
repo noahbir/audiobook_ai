@@ -8,10 +8,7 @@ import wave
 
 from . import Conversion, VoiceCast, plan_voice_cast, read_chapters
 from .casting import PRESET_VOICES, preset_voice
-from .tts import load_cuda_speech, load_mlx_speech
-
-
-SPEECH_BACKENDS = {"mlx": load_mlx_speech, "cuda": load_cuda_speech}
+from .tts import load_cuda_speech
 
 
 def review_voice_cast(proposal: VoiceCast) -> VoiceCast:
@@ -73,10 +70,7 @@ def main() -> None:
     convert.add_argument(
         "--voice-cast", action="store_true", help="Plan and approve character voices, even with --voice supplied.",
     )
-    convert.add_argument(
-        "--backend", choices=SPEECH_BACKENDS, default="mlx",
-        help="Run Qwen3-TTS with MLX (default for Apple Silicon) or CUDA (NVIDIA GPU).",
-    )
+    convert.add_argument("--backend", choices=("cuda",), help="Optional. Qwen3-TTS always uses CUDA.")
     checks = convert.add_mutually_exclusive_group(required=True)
     checks.add_argument("--whisper-model", type=Path, help="Check each passage using this model.")
     checks.add_argument("--skip-transcript-check", action="store_true", help="Export without running Whisper.")
@@ -102,8 +96,8 @@ def main() -> None:
             )
             if (proposal := conversion.proposed_voice_cast) is not None:
                 conversion.approve_voice_cast(review_voice_cast(proposal))
-            print(f"Loading local Qwen3-TTS with the {args.backend} backend.", flush=True)
-            conversion.render(SPEECH_BACKENDS[args.backend](), transcribe)
+            print("Loading local Qwen3-TTS on the NVIDIA GPU.", flush=True)
+            conversion.render(load_cuda_speech(), transcribe)
             conversion.export(args.output, require_transcript_check=not args.skip_transcript_check)
         print(f"Exported {args.output}")
     except (OSError, RuntimeError, ValueError, wave.Error, subprocess.CalledProcessError) as exc:

@@ -9,7 +9,8 @@
       "txt"
     ],
     "frameworks": [
-      "MLX Audio"
+      "PyTorch",
+      "Qwen3-TTS"
     ],
     "description": "A Python command-line tool that converts selected English EPUB chapters to MP3 using local Qwen3-TTS, with optional passage-by-passage transcript checks.",
     "analyzedAt": "2026-12-11T12:33:11.571Z",
@@ -60,14 +61,26 @@
         "unittest"
       ],
       "complexity": "moderate",
-      "languageNotes": "The CLI test patches sys.modules and sys.argv so it can exercise the real entry point with a local substitute for MLX Audio."
+      "languageNotes": "The CLI test patches sys.modules and sys.argv to exercise the entry point with substitutes for the CUDA synthesis dependencies."
     },
     {
-      "id": "function:audiobook_ai/__main__.py:load_qwen_speech",
+      "id": "file:audiobook_ai/tts.py",
+      "type": "file",
+      "name": "tts.py",
+      "filePath": "audiobook_ai/tts.py",
+      "summary": "Synthesizes Narration Passages with Qwen3-TTS on an NVIDIA GPU.",
+      "tags": [
+        "text-to-speech",
+        "cuda"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:audiobook_ai/tts.py:load_cuda_speech",
       "type": "function",
-      "name": "load_qwen_speech",
-      "filePath": "audiobook_ai/__main__.py",
-      "summary": "Loads the pinned Qwen3-TTS checkpoint once and returns a passage synthesizer that lowercases the preset voice, requests English audio, and writes the single generated result to WAV.",
+      "name": "load_cuda_speech",
+      "filePath": "audiobook_ai/tts.py",
+      "summary": "Checks for NVIDIA CUDA support, loads the Qwen3-TTS checkpoint once, and returns a callable that writes English passage audio to WAV.",
       "tags": [
         "text-to-speech",
         "model-loading",
@@ -75,8 +88,8 @@
       ],
       "complexity": "moderate",
       "lineRange": [
-        16,
-        37
+        7,
+        43
       ]
     },
     {
@@ -233,11 +246,11 @@
       ]
     },
     {
-      "id": "function:tests/test_conversion.py:ConversionTest.test_cli_loads_qwen_once_and_exports_selected_passages",
+      "id": "function:tests/test_conversion.py:ConversionTest.test_cli_loads_cuda_qwen_once_and_exports_selected_passages",
       "type": "function",
-      "name": "test_cli_loads_qwen_once_and_exports_selected_passages",
+      "name": "test_cli_loads_cuda_qwen_once_and_exports_selected_passages",
       "filePath": "tests/test_conversion.py",
-      "summary": "Substitutes MLX Audio and command-line arguments to verify a single model load, one generation per selected passage, and a decodable MP3.",
+      "summary": "Substitutes the CUDA synthesis dependencies to verify one model load, one generation per selected passage, and a decodable MP3.",
       "tags": [
         "test",
         "cli",
@@ -245,8 +258,8 @@
       ],
       "complexity": "moderate",
       "lineRange": [
-        172,
-        201
+        304,
+        341
       ]
     },
     {
@@ -779,7 +792,7 @@
       "type": "document",
       "name": "README.md",
       "filePath": "README.md",
-      "summary": "Explains how to set up MLX Audio and FFmpeg, list EPUB chapters, and run Qwen3-TTS conversion with optional Whisper checks. It also describes the workflow test command.",
+      "summary": "Explains how to set up NVIDIA CUDA and FFmpeg, list EPUB chapters, and run Qwen3-TTS conversion with optional Whisper checks.",
       "tags": [
         "documentation",
         "quickstart",
@@ -789,16 +802,16 @@
       "complexity": "simple"
     },
     {
-      "id": "config:requirements.txt",
+      "id": "config:requirements-cuda.txt",
       "type": "config",
-      "name": "requirements.txt",
-      "filePath": "requirements.txt",
-      "summary": "Pins MLX Audio and installs the MLX CPU backend on Linux. The CLI loads MLX Audio when it initializes Qwen3-TTS.",
+      "name": "requirements-cuda.txt",
+      "filePath": "requirements-cuda.txt",
+      "summary": "Pins Qwen3-TTS for the NVIDIA CUDA setup.",
       "tags": [
         "configuration",
         "python-dependencies",
-        "mlx-audio",
-        "linux"
+        "qwen3-tts",
+        "cuda"
       ],
       "complexity": "simple"
     },
@@ -911,15 +924,15 @@
   ],
   "edges": [
     {
-      "source": "file:audiobook_ai/__main__.py",
-      "target": "function:audiobook_ai/__main__.py:load_qwen_speech",
+      "source": "file:audiobook_ai/tts.py",
+      "target": "function:audiobook_ai/tts.py:load_cuda_speech",
       "type": "contains",
       "direction": "forward",
       "weight": 1
     },
     {
-      "source": "file:audiobook_ai/__main__.py",
-      "target": "function:audiobook_ai/__main__.py:load_qwen_speech",
+      "source": "file:audiobook_ai/tts.py",
+      "target": "function:audiobook_ai/tts.py:load_cuda_speech",
       "type": "exports",
       "direction": "forward",
       "weight": 0.8
@@ -1052,14 +1065,14 @@
     },
     {
       "source": "file:tests/test_conversion.py",
-      "target": "function:tests/test_conversion.py:ConversionTest.test_cli_loads_qwen_once_and_exports_selected_passages",
+      "target": "function:tests/test_conversion.py:ConversionTest.test_cli_loads_cuda_qwen_once_and_exports_selected_passages",
       "type": "contains",
       "direction": "forward",
       "weight": 1
     },
     {
       "source": "class:tests/test_conversion.py:ConversionTest",
-      "target": "function:tests/test_conversion.py:ConversionTest.test_cli_loads_qwen_once_and_exports_selected_passages",
+      "target": "function:tests/test_conversion.py:ConversionTest.test_cli_loads_cuda_qwen_once_and_exports_selected_passages",
       "type": "contains",
       "direction": "forward",
       "weight": 1
@@ -1122,7 +1135,7 @@
     },
     {
       "source": "function:audiobook_ai/__main__.py:main",
-      "target": "function:audiobook_ai/__main__.py:load_qwen_speech",
+      "target": "function:audiobook_ai/tts.py:load_cuda_speech",
       "type": "calls",
       "direction": "forward",
       "weight": 0.8
@@ -1268,14 +1281,14 @@
       "weight": 0.8
     },
     {
-      "source": "function:tests/test_conversion.py:ConversionTest.test_cli_loads_qwen_once_and_exports_selected_passages",
+      "source": "function:tests/test_conversion.py:ConversionTest.test_cli_loads_cuda_qwen_once_and_exports_selected_passages",
       "target": "function:audiobook_ai/__main__.py:main",
       "type": "calls",
       "direction": "forward",
       "weight": 0.8
     },
     {
-      "source": "function:tests/test_conversion.py:ConversionTest.test_cli_loads_qwen_once_and_exports_selected_passages",
+      "source": "function:tests/test_conversion.py:ConversionTest.test_cli_loads_cuda_qwen_once_and_exports_selected_passages",
       "target": "class:tests/test_conversion.py:Speech",
       "type": "calls",
       "direction": "forward",
@@ -1872,14 +1885,14 @@
     },
     {
       "source": "document:README.md",
-      "target": "config:requirements.txt",
+      "target": "config:requirements-cuda.txt",
       "type": "documents",
       "direction": "forward",
       "weight": 0.5
     },
     {
-      "source": "file:audiobook_ai/__main__.py",
-      "target": "config:requirements.txt",
+      "source": "file:audiobook_ai/tts.py",
+      "target": "config:requirements-cuda.txt",
       "type": "depends_on",
       "direction": "forward",
       "weight": 0.6,
@@ -1967,12 +1980,13 @@
     {
       "id": "layer:cli-and-setup",
       "name": "CLI and Setup",
-      "description": "Exposes chapter listing and MP3 conversion through the CLI and Python API, with installation instructions and MLX Audio dependencies for local narration.",
+      "description": "Exposes chapter listing and MP3 conversion through the CLI and Python API, with NVIDIA CUDA setup for local narration.",
       "nodeIds": [
         "file:audiobook_ai/__main__.py",
         "file:audiobook_ai/__init__.py",
         "document:README.md",
-        "config:requirements.txt"
+        "config:requirements-cuda.txt",
+        "file:audiobook_ai/tts.py"
       ]
     },
     {
@@ -2036,10 +2050,10 @@
     {
       "order": 1,
       "title": "From EPUB to MP3",
-      "description": "Start with the README to see how a listener lists chapters and turns a selection into an English audiobook. The setup guide and requirements show how MLX Audio runs Qwen3-TTS locally, while FFmpeg builds the MP3 and optional Whisper transcription checks each passage.",
+      "description": "Start with the README to list chapters and convert a selection into an English audiobook. Qwen3-TTS runs locally on an NVIDIA GPU, FFmpeg encodes the MP3, and optional Whisper transcription checks each passage.",
       "nodeIds": [
         "document:README.md",
-        "config:requirements.txt"
+        "config:requirements-cuda.txt"
       ]
     },
     {

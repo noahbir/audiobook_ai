@@ -1,2 +1,0 @@
-mlx-audio==0.6.10
-mlx[cpu]; sys_platform == "linux"
