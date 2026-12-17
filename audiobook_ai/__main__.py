@@ -1,6 +1,7 @@
 """List Source EPUB chapters and export an audiobook locally."""
 
 import argparse
+from collections.abc import Callable
 from pathlib import Path
 import subprocess
 import tempfile
@@ -8,7 +9,10 @@ import wave
 
 from . import Conversion, VoiceCast, plan_voice_cast, read_chapters
 from .casting import PRESET_VOICES, preset_voice
-from .tts import load_cuda_speech
+from .conversion import validate_retries
+from .higgs import HiggsSpeech
+from .mastering import validate_mastering
+from .tts import adapt_generator, load_cuda_speech
 
 
 def review_voice_cast(proposal: VoiceCast) -> VoiceCast:
@@ -30,6 +34,34 @@ def review_voice_cast(proposal: VoiceCast) -> VoiceCast:
     except (EOFError, KeyboardInterrupt):
         pass
     raise ValueError("Voice Cast approval was cancelled.")
+
+
+def review_passages(conversion: Conversion, preview: Path) -> None:
+    for review in conversion.pending_reviews:
+        print(f"Passage {review.number}, chapter {review.passage.chapter}: {review.passage.source_text}")
+        print(f"Review: {', '.join(review.reasons)}")
+        print(f"Voice: {review.passage.voice}")
+        if review.take.transcript is not None:
+            print(f"Whisper: {review.take.transcript}")
+        heard = False
+        while True:
+            try:
+                action = input("Play Take, preview book, approve Take, or quit? [play/preview/approve/quit] ").strip().lower()
+            except (EOFError, KeyboardInterrupt):
+                action = "quit"
+            if action == "quit":
+                raise ValueError("Passage Review cancelled.")
+            if action == "approve":
+                if heard:
+                    conversion.approve_take(review.take)
+                    break
+                print("Play the flagged Take before approving it.")
+            elif action in {"play", "preview"}:
+                if action == "preview" and not preview.exists():
+                    conversion.preview(preview)
+                audio = review.take.audio if action == "play" else preview
+                subprocess.run(["ffplay", "-v", "error", "-nodisp", "-autoexit", str(audio)], check=True)
+                heard = heard or action == "play"
 
 
 class WhisperTranscriber:
@@ -57,6 +89,25 @@ class WhisperTranscriber:
             return transcript.read_text(encoding="utf-8").strip() if transcript.is_file() else None
 
 
+def speech_backend(args: argparse.Namespace) -> tuple[str, Callable[..., None], bool]:
+    if args.backend == "higgs":
+        if not args.higgs_voices:
+            raise ValueError("Provide --higgs-voices for local Higgs Audio V3.")
+        higgs = HiggsSpeech(args.higgs_voices)
+        return f"higgs:{higgs.voices}", higgs, True
+
+    speech = None
+
+    def generate(text: str, voice: str, target: Path, *, delivery: str) -> None:
+        nonlocal speech
+        if speech is None:
+            print("Loading local Qwen3-TTS on the NVIDIA GPU.", flush=True)
+            speech = adapt_generator(load_cuda_speech())
+        speech(text, voice, target, delivery=delivery)
+
+    return "cuda", generate, args.voice_cast or args.voice is None
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -65,12 +116,19 @@ def main() -> None:
     convert = commands.add_parser("convert", help="Render and export an MP3.")
     convert.add_argument("source", type=Path)
     convert.add_argument("output", type=Path)
+    convert.add_argument("--workspace", type=Path, help="Save or resume progress here (default OUTPUT.work).")
     convert.add_argument("--chapters", required=True, type=int, nargs="+", metavar="NUMBER")
     convert.add_argument("--voice", help="Approve a single narrator, or suggest a narrator with --voice-cast.")
     convert.add_argument(
         "--voice-cast", action="store_true", help="Plan and approve character voices, even with --voice supplied.",
     )
-    convert.add_argument("--backend", choices=("cuda",), help="Optional. Qwen3-TTS always uses CUDA.")
+    convert.add_argument("--recast", action="store_true", help="Review and change saved voices with Transcript Checks.")
+    convert.add_argument("--backend", choices=("cuda", "higgs"), default="cuda",
+                         help="Use Qwen3-TTS on CUDA (default) or local Higgs Audio V3.")
+    convert.add_argument("--higgs-voices", type=Path, help="Directory of reference WAVs and transcripts.")
+    convert.add_argument("--retries", type=int, default=1, help="Extra Takes per speech error (default 1).")
+    convert.add_argument("--pause-ms", type=int, default=0, help="Silence between passages in milliseconds (0–60000).")
+    convert.add_argument("--loudness-lufs", type=float, help="Target integrated loudness in LUFS (-70 to -5).")
     checks = convert.add_mutually_exclusive_group(required=True)
     checks.add_argument("--whisper-model", type=Path, help="Check each passage using this model.")
     checks.add_argument("--skip-transcript-check", action="store_true", help="Export without running Whisper.")
@@ -85,20 +143,29 @@ def main() -> None:
 
         if args.output.suffix.lower() != ".mp3":
             raise ValueError("The output filename must end in .mp3.")
+        validate_retries(args.retries)
+        if args.recast and args.skip_transcript_check:
+            raise ValueError("--recast requires --whisper-model.")
+        validate_mastering(args.pause_ms, args.loudness_lufs)
         transcribe = WhisperTranscriber(args.whisper_model).transcribe if args.whisper_model else None
-        with tempfile.TemporaryDirectory(dir=args.output.parent) as directory:
-            use_cast = args.voice_cast or args.voice is None
-            if use_cast:
-                print("Planning the Voice Cast with local Qwen3.5.", flush=True)
-            conversion = Conversion(
-                chapters, args.chapters, args.voice if args.voice is not None else "ryan", Path(directory),
-                cast_planner=plan_voice_cast if use_cast else None,
-            )
-            if (proposal := conversion.proposed_voice_cast) is not None:
-                conversion.approve_voice_cast(review_voice_cast(proposal))
-            print("Loading local Qwen3-TTS on the NVIDIA GPU.", flush=True)
-            conversion.render(load_cuda_speech(), transcribe)
-            conversion.export(args.output, require_transcript_check=not args.skip_transcript_check)
+        backend, generate, use_cast = speech_backend(args)
+        workspace = args.workspace or Path(f"{args.output}.work")
+        conversion = Conversion(
+            chapters, args.chapters, args.voice if args.voice is not None else "ryan", workspace,
+            cast_planner=plan_voice_cast if use_cast else None, resume=True, backend=backend,
+        )
+        if (proposal := conversion.proposed_voice_cast) is not None:
+            conversion.approve_voice_cast(review_voice_cast(proposal))
+        if args.recast and proposal is None:
+            cast = review_voice_cast(conversion.approved_voice_cast)
+            conversion.change_voice_cast(cast, generate, transcribe, retries=args.retries)
+        conversion.render(generate, transcribe, retries=args.retries)
+        with tempfile.TemporaryDirectory(dir=workspace) as directory:
+            review_passages(conversion, Path(directory) / "preview.mp3")
+        conversion.export(
+            args.output, require_transcript_check=not args.skip_transcript_check,
+            pause_ms=args.pause_ms, loudness_lufs=args.loudness_lufs,
+        )
         print(f"Exported {args.output}")
     except (OSError, RuntimeError, ValueError, wave.Error, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"{parser.prog}: {exc}\n")

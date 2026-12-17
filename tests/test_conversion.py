@@ -15,6 +15,7 @@ from zipfile import ZipFile
 from audiobook_ai import Conversion, ExportBlocked, VoiceCast, plan_voice_cast, read_chapters
 from audiobook_ai.__main__ import main
 from audiobook_ai.epub import Chapter
+from audiobook_ai.casting import DialogueCue
 
 
 def write_epub(path: Path) -> None:
@@ -72,7 +73,21 @@ TRANSCRIPTS = [
     "chapter one", "Doctor Vale counted twelve steps", "Come in, she said",
     "Chapter 2", "Come in, she repeated. It was minus two degrees.",
 ]
-FREQUENCIES = [300, 450, 600, 750, 900, 1050, 1200]
+FREQUENCIES = [300, 450, 600, 750, 900, 1050, 1200, 1350, 1500]
+
+
+def decode_mp3(output: Path) -> tuple[int, ...]:
+    raw = subprocess.check_output([
+        "ffmpeg", "-v", "error", "-i", str(output), "-f", "s16le",
+        "-ac", "1", "-ar", "24000", "pipe:1",
+    ])
+    return struct.unpack(f"<{len(raw) // 2}h", raw)
+
+
+def passage_frequency(samples: tuple[int, ...], start: int) -> int:
+    # Count rising zero crossings in the middle 100 ms of a 250 ms test tone.
+    tone = samples[start + 1800:start + 4200]
+    return 10 * sum(a < 0 <= b for a, b in zip(tone, tone[1:]))
 
 
 class Speech:
@@ -105,17 +120,11 @@ class ConversionTest(unittest.TestCase):
         write_epub(self.epub)
         self.output = self.directory / "book.mp3"
 
-    def assert_mp3_passage_order(self, count: int) -> None:
-        raw = subprocess.check_output([
-            "ffmpeg", "-v", "error", "-i", str(self.output), "-f", "s16le",
-            "-ac", "1", "-ar", "24000", "pipe:1",
-        ])
-        samples = struct.unpack(f"<{len(raw) // 2}h", raw)
+    def assert_mp3_passage_order(self, count: int, frequencies: list[int] = FREQUENCIES) -> None:
+        samples = decode_mp3(self.output)
         self.assertAlmostEqual(len(samples), 6000 * count, delta=1152)
-        for index, frequency in enumerate(FREQUENCIES[:count]):
-            middle = samples[index * 6000 + 1800:index * 6000 + 4200]
-            crossings = sum(a < 0 <= b for a, b in zip(middle, middle[1:]))
-            self.assertAlmostEqual(crossings * 10, frequency, delta=10)
+        for index, frequency in enumerate(frequencies[:count]):
+            self.assertAlmostEqual(passage_frequency(samples, index * 6000), frequency, delta=10)
 
     def test_checks_selected_chapters_and_exports_in_spine_order(self) -> None:
         chapters = read_chapters(self.epub)
@@ -136,6 +145,314 @@ class ConversionTest(unittest.TestCase):
 
         self.assert_mp3_passage_order(len(SOURCE))
 
+    def test_character_recast_rechecks_only_her_dialogue_across_chapters(self) -> None:
+        cast = VoiceCast("ryan", {"Dr. Vale": "serena"})
+        cue = DialogueCue(0, 10, "Dr. Vale", "soft")
+        conversion = Conversion(
+            read_chapters(self.epub), [1, 2], "ryan", self.directory,
+            cast_planner=lambda blocks, narrator: (cast, {3: [cue], 5: [cue]}),
+        )
+        conversion.approve_voice_cast(cast)
+        speech = Speech([
+            "Chapter", "Doctor Vale counted twelve steps", "Come", "She said",
+            "Chapter two", "Come in", "She repeated it was minus two degrees",
+            "Come", "Come in",
+        ])
+        conversion.render(speech.generate, speech.transcribe, retries=0)
+        for review in conversion.pending_reviews:
+            conversion.approve_take(review.take)
+        original = conversion.takes
+        conversion.change_voice_cast(
+            VoiceCast("ryan", {"Dr. Vale": "vivian"}), speech.generate, speech.transcribe, retries=0,
+        )
+        self.assertEqual(speech.requests[7:], [("“Come in,”", "vivian")] * 2)
+        self.assertEqual(speech.checked[7:], [conversion.takes[i].audio for i in (2, 5)])
+        for index in (0, 1, 3, 4, 6):
+            self.assertEqual(conversion.takes[index], original[index])
+        review, = conversion.pending_reviews
+        self.assertEqual(review.number, 3)
+        with self.assertRaises(ExportBlocked):
+            conversion.export(self.output)
+        conversion.approve_take(review.take)
+        conversion.export(self.output)
+        self.assert_mp3_passage_order(7, [300, 450, 1350, 750, 900, 1500, 1200])
+
+    def test_narrator_recast_renews_unresolved_review_and_keeps_named_speaker(self) -> None:
+        cast = VoiceCast("ryan", {"Vale": "ryan"})
+        chapters = [Chapter(1, "Chapter 1", ("Chapter 1", SOURCE[1], "“Come in,”", "“Thank you.”"))]
+        cues = {3: [DialogueCue(0, 10, None, "soft")], 4: [DialogueCue(0, 12, "Vale", "neutral")]}
+        conversion = Conversion(
+            chapters, [1], "ryan", self.directory,
+            cast_planner=lambda blocks, narrator: (cast, cues),
+        )
+        conversion.approve_voice_cast(cast)
+        speech = Speech(["Chapter one", TRANSCRIPTS[1], "Come in", "Thank you",
+                         "Chapter one", TRANSCRIPTS[1], "Come in"])
+        conversion.render(speech.generate, speech.transcribe)
+        conversion.approve_take(conversion.takes[2])
+        named = conversion.takes[3]
+        conversion.change_voice_cast(VoiceCast("Aiden", cast.characters), speech.generate, speech.transcribe)
+        self.assertEqual(speech.requests[4:], [
+            ("Chapter one", "aiden"), ("Doctor Vale counted twelve steps.", "aiden"), ("“Come in,”", "aiden"),
+        ])
+        self.assertEqual(speech.checked[4:], [take.audio for take in conversion.takes[:3]])
+        self.assertEqual(conversion.takes[3], named)
+        review, = conversion.pending_reviews
+        self.assertEqual(review.reasons, ("Unresolved speaker",))
+
+    def test_failed_recast_keeps_previous_recordings_exportable(self) -> None:
+        conversion = Conversion(read_chapters(self.epub), [2], "ryan", self.directory)
+        speech = Speech(TRANSCRIPTS[3:])
+        conversion.render(speech.generate, speech.transcribe)
+        previous = conversion.takes
+        with self.assertRaises(RuntimeError):
+            conversion.change_voice_cast(
+                VoiceCast("aiden", {}), speech.generate,
+                Mock(side_effect=["Chapter two", RuntimeError("Whisper interrupted")]),
+            )
+        self.assertEqual(conversion.takes, previous)
+        self.assertEqual([p.voice for p in conversion.passages], ["ryan", "ryan"])
+        conversion.export(self.output)
+        self.assert_mp3_passage_order(2)
+
+    def test_resume_recast_reuses_checked_passages_and_keeps_previous_cast_until_complete(self) -> None:
+        def reopen():
+            return Conversion(read_chapters(self.epub), [2], "ryan", self.directory, resume=True)
+
+        conversion = reopen()
+        speech = Speech(TRANSCRIPTS[3:])
+        conversion.render(speech.generate, speech.transcribe)
+        previous = conversion.takes
+        cast = VoiceCast("aiden", {})
+        with self.assertRaises(KeyboardInterrupt):
+            conversion.change_voice_cast(
+                cast, speech.generate, Mock(side_effect=["Chapter two", KeyboardInterrupt()]),
+            )
+
+        resumed = reopen()
+        self.assertEqual(resumed.takes, previous)
+        resumed.export(self.output)
+        self.assert_mp3_passage_order(2)
+        check = Mock(return_value=TRANSCRIPTS[4])
+        resumed.change_voice_cast(cast, speech.generate, check)
+        self.assertEqual(len(speech.requests), 5)
+        check.assert_called_once_with(resumed.takes[1].audio)
+        completed = reopen()
+        self.assertEqual(completed.approved_voice_cast, cast)
+        completed.export(self.output)
+        self.assert_mp3_passage_order(2, [600, 900])
+
+    def test_recast_requires_approval_same_roles_and_transcript_checks(self) -> None:
+        cast = VoiceCast("ryan", {"Vale": "serena"})
+        conversion = Conversion(
+            read_chapters(self.epub), [1], "ryan", self.directory,
+            cast_planner=lambda blocks, narrator: (cast, {3: [DialogueCue(0, 10, "Vale", "soft")]}),
+        )
+        speech = Speech([])
+        with self.assertRaises(ValueError):
+            conversion.change_voice_cast(cast, speech.generate, speech.transcribe)
+        conversion.approve_voice_cast(cast)
+        with self.assertRaises(ValueError):
+            conversion.change_voice_cast(VoiceCast("aiden", {}), speech.generate, speech.transcribe)
+        with self.assertRaises(ValueError):
+            conversion.change_voice_cast(VoiceCast("aiden", cast.characters), speech.generate, None)
+        with self.assertRaises(ValueError):
+            conversion.change_voice_cast(cast, speech.generate, speech.transcribe, retries=-1)
+        self.assertEqual(speech.requests, [])
+
+    def test_resume_reuses_analysis_approved_cast_and_checked_takes(self) -> None:
+        def reopen():
+            return Conversion(
+                read_chapters(self.epub), [1], "ryan", self.directory,
+                cast_planner=plan_voice_cast, resume=True,
+            )
+
+        with patch("audiobook_ai.casting.LOCAL_OLLAMA.open", side_effect=[self.unresolved_reply()]):
+            original = reopen()
+            original.approve_voice_cast(VoiceCast("aiden", {}))
+            speech = Speech([*TRANSCRIPTS[:2], "Come in", "She said"])
+
+            def interrupt(text, voice, target):
+                if len(speech.requests) == 2:
+                    target.write_bytes(b"partial")
+                    raise KeyboardInterrupt
+                speech.generate(text, voice, target)
+
+            with self.assertRaises(KeyboardInterrupt):
+                original.render(interrupt, speech.transcribe)
+            resumed = reopen()
+
+        self.assertIsNone(resumed.proposed_voice_cast)
+        self.assertEqual(resumed.takes, original.takes)
+        self.assertEqual(len(resumed.takes), 2)
+        resumed.render(speech.generate, speech.transcribe)
+        self.assertEqual(speech.requests, [
+            ("Chapter one", "aiden"), ("Doctor Vale counted twelve steps.", "aiden"),
+            ("“Come in,”", "aiden"), ("she said.", "aiden"),
+        ])
+        self.assertEqual(speech.checked, [take.audio for take in resumed.takes])
+        review, = resumed.pending_reviews
+        resumed.approve_take(review.take)
+        resumed.export(self.output)
+        self.assert_mp3_passage_order(4)
+
+    def test_resume_retains_review_decisions_only_for_the_selected_take(self) -> None:
+        def reopen():
+            return Conversion(read_chapters(self.epub), [2], "ryan", self.directory, resume=True)
+
+        speech = Speech(["Chapter three", "Come out", "Chapter three"])
+        original = reopen()
+        original.render(speech.generate, speech.transcribe, retries=0)
+        first, second = original.pending_reviews
+        original.approve_take(first.take)
+        resumed = reopen()
+        self.assertEqual(resumed.pending_reviews, (second,))
+        self.assertTrue(resumed.takes[0].approved)
+        resumed.replace_take(resumed.takes[0], speech.generate, speech.transcribe, retries=0)
+
+        replaced = reopen()
+        self.assertEqual([review.number for review in replaced.pending_reviews], [1, 2])
+        self.assertEqual(replaced.takes[0].audio, speech.checked[-1])
+        self.assertNotEqual(replaced.takes[0].audio, first.take.audio)
+        with self.assertRaises(ExportBlocked):
+            replaced.export(self.output)
+
+    def test_resume_rejects_different_source_selection_voice_or_backend(self) -> None:
+        chapters = read_chapters(self.epub)
+        Conversion(chapters, [1], "ryan", self.directory, resume=True, backend="cuda")
+        for source, selected, narrator, backend in [
+            (chapters, [2], "ryan", "cuda"),
+            ([Chapter(1, "Chapter 1", ("Updated book",))], [1], "ryan", "cuda"),
+            (chapters, [1], "aiden", "cuda"),
+            (chapters, [1], "ryan", "higgs"),
+        ]:
+            with self.subTest(selected=selected, narrator=narrator, backend=backend):
+                with self.assertRaisesRegex(ValueError, "workspace"):
+                    Conversion(source, selected, narrator, self.directory, resume=True, backend=backend)
+
+    def test_cli_reopens_completed_audio_without_loading_speech_again(self) -> None:
+        args = [
+            "audiobook_ai", "convert", str(self.epub), str(self.output),
+            "--chapters", "2", "--voice", "ryan", "--skip-transcript-check",
+        ]
+        speech = Speech([])
+        with (
+            patch.object(sys, "argv", args),
+            patch("audiobook_ai.__main__.load_cuda_speech", side_effect=[speech.generate]),
+        ):
+            main()
+            self.output.unlink()
+            main()
+        self.assertEqual(len(speech.requests), 2)
+        self.assert_mp3_passage_order(2)
+
+    def test_overwritten_audio_loses_its_check_and_approval(self) -> None:
+        def reopen():
+            return Conversion(read_chapters(self.epub), [2], "ryan", self.directory, resume=True)
+
+        conversion = reopen()
+        speech = Speech(["Chapter two", "Wrong", "Wrong again"])
+        conversion.render(speech.generate, speech.transcribe, retries=0)
+        flagged = conversion.pending_reviews[0].take
+        original = flagged.audio.read_bytes()
+        flagged.audio.write_bytes(conversion.takes[0].audio.read_bytes())
+        with self.assertRaises(ValueError):
+            conversion.approve_take(flagged)
+        flagged.audio.write_bytes(original)
+        conversion.approve_take(flagged)
+        flagged.audio.write_bytes(conversion.takes[0].audio.read_bytes())
+        with self.assertRaises(ExportBlocked):
+            conversion.export(self.output, require_transcript_check=False)
+        resumed = reopen()
+        with self.assertRaises(ExportBlocked):
+            resumed.export(self.output)
+        resumed.render(speech.generate, speech.transcribe, retries=0)
+        self.assertEqual(len(speech.requests), 3)
+        self.assertEqual(resumed.pending_reviews[0].take.audio, speech.checked[-1])
+        self.assertFalse(resumed.takes[1].approved)
+
+    def test_resume_repairs_missing_audio_and_checks_untranscribed_recordings(self) -> None:
+        def reopen():
+            return Conversion(read_chapters(self.epub), [2], "ryan", self.directory, resume=True)
+
+        speech = Speech(TRANSCRIPTS[3:])
+        original = reopen()
+        original.render(speech.generate)
+        first, second = original.takes
+        first.audio.unlink()
+        resumed = reopen()
+        resumed.render(speech.generate, speech.transcribe)
+        self.assertEqual(len(speech.requests), 3)
+        self.assertEqual(speech.checked, [resumed.takes[0].audio, second.audio])
+        resumed.export(self.output)
+        self.assert_mp3_passage_order(2, [600, 450])
+
+    def test_retry_checks_a_distinct_take_and_reuses_surrounding_passages(self) -> None:
+        conversion = Conversion(read_chapters(self.epub), [1], "ryan", self.directory)
+        speech = Speech([TRANSCRIPTS[0], "Doctor Vale", *TRANSCRIPTS[1:3]])
+        conversion.render(speech.generate, speech.transcribe)
+        self.assertEqual([text for text, _ in speech.requests], [
+            "Chapter one", "Doctor Vale counted twelve steps.",
+            "Doctor Vale counted twelve steps.", "“Come in,” she said.",
+        ])
+        self.assertEqual(len(set(speech.checked)), 4)
+        self.assertEqual([take.transcript for take in conversion.takes], TRANSCRIPTS[:3])
+        conversion.export(self.output)
+
+    def test_listener_can_preview_and_approve_the_exact_flagged_take(self) -> None:
+        conversion = Conversion(read_chapters(self.epub), [2], "ryan", self.directory)
+        speech = Speech(["Chapter two", "First omission", "Come in"])
+        conversion.render(speech.generate, speech.transcribe)
+        review, = conversion.pending_reviews
+        self.assertEqual(review.number, 2)
+        self.assertEqual(review.passage.source_text, SOURCE[4])
+        self.assertEqual(review.take.audio, speech.checked[-1])
+        self.assertEqual(review.take.transcript, "Come in")
+        self.assertTrue(review.take.audio.is_file())
+        conversion.preview(self.output)
+        self.assert_mp3_passage_order(2, [300, 600])
+        with self.assertRaises(ExportBlocked):
+            conversion.export(self.output)
+        conversion.approve_take(review.take)
+        self.assertFalse(conversion.pending_reviews)
+        conversion.export(self.output)
+        self.assert_mp3_passage_order(2, [300, 600])
+
+    def test_replacement_requires_its_own_check_and_review(self) -> None:
+        conversion = Conversion(read_chapters(self.epub), [2], "ryan", self.directory)
+        speech = Speech(["Chapter 2", "Come in", "Come in", None])
+        conversion.render(speech.generate, speech.transcribe, retries=0)
+        original = conversion.pending_reviews[0].take
+        conversion.approve_take(original)
+        conversion.replace_take(conversion.takes[1], speech.generate, speech.transcribe, retries=0)
+        replacement = conversion.pending_reviews[0].take
+        self.assertNotEqual(original.audio, replacement.audio)
+        self.assertEqual(replacement.audio, speech.checked[-1])
+        self.assertEqual(conversion.takes[0].audio, speech.checked[0])
+        with self.assertRaises(ValueError):
+            conversion.approve_take(original)
+        with self.assertRaises(ExportBlocked):
+            conversion.export(self.output)
+        with self.assertRaisesRegex(ValueError, "Transcript Check"):
+            conversion.replace_take(replacement, speech.generate, speech.transcribe)
+        self.assertEqual(conversion.pending_reviews[0].take, replacement)
+        with self.assertRaises(ExportBlocked):
+            conversion.export(self.output, require_transcript_check=False)
+
+    def test_missing_recast_transcript_keeps_previous_cast_even_for_unchecked_export(self) -> None:
+        chapters = read_chapters(self.epub)
+        conversion = Conversion(chapters, [2], "ryan", self.directory, resume=True)
+        speech = Speech([*TRANSCRIPTS[3:], None])
+        conversion.render(speech.generate, speech.transcribe)
+        previous = conversion.takes
+        with self.assertRaisesRegex(ValueError, "Transcript Check"):
+            conversion.change_voice_cast(VoiceCast("aiden", {}), speech.generate, speech.transcribe)
+        resumed = Conversion(chapters, [2], "ryan", self.directory, resume=True)
+        self.assertEqual(resumed.takes, previous)
+        self.assertEqual(resumed.approved_voice_cast, VoiceCast("ryan", {}))
+        resumed.export(self.output, require_transcript_check=False)
+        self.assert_mp3_passage_order(2)
+
     def test_export_requires_every_check_and_preserves_existing_file(self) -> None:
         chapters = read_chapters(self.epub)
         conversion = Conversion(chapters, [2], "en-us", self.directory)
@@ -152,7 +469,7 @@ class ConversionTest(unittest.TestCase):
             "Come in she repeated it was two degrees",
         ):
             with self.subTest(transcript=transcript):
-                speech = Speech(["Chapter two", transcript])
+                speech = Speech(["Chapter two", transcript, transcript])
                 conversion.render(speech.generate, speech.transcribe)
                 self.assertTrue(conversion.takes[0].passed)
                 self.assertFalse(conversion.takes[1].passed)
@@ -174,6 +491,26 @@ class ConversionTest(unittest.TestCase):
         conversion.export(self.output, require_transcript_check=False)
         subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-i", str(self.output), "-f", "null", "-"],
                        check=True)
+
+    def test_cli_recasts_saved_narrator_and_reuses_checked_replacements(self) -> None:
+        speech = Speech(TRANSCRIPTS[3:] * 2)
+        args = [
+            "audiobook_ai", "convert", str(self.epub), str(self.output),
+            "--chapters", "2", "--voice", "Ryan", "--whisper-model", "model.bin",
+        ]
+        with (
+            patch("audiobook_ai.__main__.load_cuda_speech", return_value=speech.generate),
+            patch("audiobook_ai.__main__.WhisperTranscriber", return_value=speech),
+        ):
+            with patch.object(sys, "argv", args):
+                main()
+            with patch.object(sys, "argv", [*args, "--recast"]), patch("builtins.input", side_effect=["Aiden", "yes"]):
+                main()
+            with patch.object(sys, "argv", args):
+                main()
+        self.assertEqual([voice.lower() for _, voice in speech.requests], ["ryan", "ryan", "aiden", "aiden"])
+        self.assertEqual(len(speech.checked), 4)
+        self.assert_mp3_passage_order(2, [600, 750])
 
     def test_cli_approves_recurring_cast_before_rendering_checked_mp3(self) -> None:
         speech = Speech([
@@ -210,11 +547,17 @@ class ConversionTest(unittest.TestCase):
             events.append(("approval", prompt))
             return next(answers)
 
+        deliveries = []
+
+        def generate(text, voice, target, *, delivery):
+            deliveries.append(delivery)
+            speech.generate(text, voice, target)
+
         def load_speech():
             self.assertEqual(events[:2], [("analysis", {1}, "5m"), ("analysis", {2}, 0)])
             self.assertEqual(len(events), 5)
             self.assertIn("Dr. Vale [serena]", events[3][1])
-            return speech.generate
+            return generate
 
         answers = iter(["Aiden", "Vivian", "yes"])
         with (
@@ -227,6 +570,9 @@ class ConversionTest(unittest.TestCase):
         ):
             main()
 
+        self.assertEqual(deliveries, [
+            "neutral", "neutral", "whispered", "neutral", "neutral", "whispered", "neutral",
+        ])
         self.assertEqual(speech.requests, [
             ("Chapter one", "aiden"), ("Doctor Vale counted twelve steps.", "aiden"),
             ("“Come in,”", "vivian"), ("she said.", "aiden"),
@@ -234,6 +580,92 @@ class ConversionTest(unittest.TestCase):
             ("she repeated. It was minus two degrees.", "aiden"),
         ])
         self.assert_mp3_passage_order(len(speech.requests))
+
+    def test_higgs_reads_approved_cast_in_order_with_delivery_and_checks(self) -> None:
+        speech = Speech(["Chapter one", "Doctor Vale counted twelve steps", "Come in", "She said"])
+        for voice in ("aiden", "vivian"):
+            speech.generate("", voice, self.directory / f"{voice}.wav")
+            (self.directory / f"{voice}.txt").write_text(f"I am {voice}.")
+        speech.requests.clear()
+        dialogue = [{
+            "block": 3, "text": "“Come in,”", "occurrence": 1, "speaker": "Dr. Vale",
+            "voice": "serena", "delivery": "whispered",
+        }]
+        analysis = io.BytesIO(json.dumps({
+            "done": True, "message": {"content": json.dumps({"dialogue": dialogue})},
+        }).encode())
+        args = [
+            "audiobook_ai", "convert", str(self.epub), str(self.output),
+            "--chapters", "1", "--voice", "ryan", "--whisper-model", "stub.bin",
+            "--backend", "higgs", "--higgs-voices", str(self.directory),
+        ]
+
+        def respond():
+            self.assertEqual(approve.call_count, 3)
+            method, path, body, headers = connection.request.call_args.args
+            self.assertEqual((method, path, headers["Content-Type"]),
+                             ("POST", "/v1/audio/speech", "application/json"))
+            payload = json.loads(body)
+            self.assertEqual(payload["model"], "bosonai/higgs-audio-v3-tts-4b")
+            self.assertEqual(payload["response_format"], "wav")
+            reference, = payload["references"]
+            voice = Path(reference["audio_path"]).stem
+            self.assertEqual(reference, {
+                "audio_path": str(self.directory / f"{voice}.wav"), "text": f"I am {voice}.",
+            })
+            target = self.directory / "response.wav"
+            speech.generate(payload["input"], voice, target)
+            return SimpleNamespace(status=200, read=target.read_bytes)
+
+        with (
+            patch.object(sys, "argv", args),
+            patch("audiobook_ai.casting.LOCAL_OLLAMA.open", return_value=analysis),
+            patch("builtins.input", side_effect=["Aiden", "Vivian", "yes"]) as approve,
+            patch("http.client.HTTPConnection") as connect,
+            patch("audiobook_ai.__main__.WhisperTranscriber", return_value=speech),
+        ):
+            connection = connect.return_value
+            connection.getresponse.side_effect = respond
+            main()
+
+        self.assertEqual(speech.requests, [
+            ("Chapter one", "aiden"), ("Doctor Vale counted twelve steps.", "aiden"),
+            ("<|style:whispering|>“Come in,”", "vivian"), ("she said.", "aiden"),
+        ])
+        self.assertEqual(len(speech.checked), 4)
+        self.assert_mp3_passage_order(4)
+
+    def test_cli_plays_preview_and_flagged_take_before_approval(self) -> None:
+        speech = Speech(["Chapter two", "Come in", "Come in"])
+        argv = [
+            "audiobook_ai", "convert", str(self.epub), str(self.output),
+            "--chapters", "2", "--voice", "Ryan", "--whisper-model", "model.bin",
+        ]
+        stdout = io.StringIO()
+        played = []
+        run = subprocess.run
+
+        def play_or_run(command, **kwargs):
+            if command[0] == "ffplay":
+                audio = Path(command[-1])
+                self.assertTrue(audio.is_file())
+                played.append(audio)
+                return subprocess.CompletedProcess(command, 0)
+            return run(command, **kwargs)
+
+        with (
+            patch.object(sys, "argv", argv),
+            patch("sys.stdout", stdout),
+            patch("builtins.input", side_effect=["preview", "play", "approve"]),
+            patch("subprocess.run", side_effect=play_or_run),
+            patch("audiobook_ai.__main__.load_cuda_speech", return_value=speech.generate),
+            patch("audiobook_ai.__main__.WhisperTranscriber", return_value=speech),
+        ):
+            main()
+        self.assertIn(SOURCE[4], stdout.getvalue())
+        self.assertEqual(played[0].suffix, ".mp3")
+        self.assertEqual(played[1], speech.checked[-1])
+        self.assert_mp3_passage_order(2, [300, 600])
 
     def test_cli_declining_cast_never_loads_tts(self) -> None:
         args = [
@@ -283,6 +715,119 @@ class ConversionTest(unittest.TestCase):
         self.assertEqual(first.source_text + second.source_text, text)
         self.assertEqual([first.delivery, second.delivery], ["whispered", "shouted"])
         self.assertEqual([first.voice, second.voice], ["vivian", "vivian"])
+
+    def test_analysis_includes_surrounding_prose_across_batch_boundaries(self) -> None:
+        chapter = Chapter(1, "Arrival", ("Vale turned.", "“Who?”", "Vale asked."))
+        requests = []
+
+        def chat(request, *, timeout):
+            requests.append(json.loads(json.loads(request.data)["messages"][-1]["content"]))
+            return io.BytesIO(json.dumps({
+                "done": True, "message": {"content": '{"dialogue": []}'},
+            }).encode())
+
+        with (
+            patch("audiobook_ai.casting.MAX_BATCH_CHARS", 12),
+            patch("audiobook_ai.casting.LOCAL_OLLAMA.open", side_effect=chat),
+        ):
+            conversion = Conversion([chapter], [1], "ryan", self.directory, cast_planner=plan_voice_cast)
+        self.assertEqual(requests[1]["preceding_text"], "Vale turned.")
+        self.assertEqual(requests[1]["following_text"], "Vale asked.")
+        self.assertEqual(tuple(p.source_text for p in conversion.passages), chapter.blocks)
+
+    def unresolved_reply(self) -> io.BytesIO:
+        cue = {
+            "block": 3, "text": "“Come in,”", "occurrence": 1,
+            "speaker": None, "voice": None, "delivery": "soft",
+        }
+        return io.BytesIO(json.dumps({
+            "done": True, "message": {"content": json.dumps({"dialogue": [cue]})},
+        }).encode())
+
+    def test_cli_shows_unresolved_speaker_and_voice_without_whisper(self) -> None:
+        argv = [
+            "audiobook_ai", "convert", str(self.epub), str(self.output),
+            "--chapters", "1", "--skip-transcript-check",
+        ]
+        stdout = io.StringIO()
+        with (
+            patch.object(sys, "argv", argv),
+            patch("sys.stdout", stdout),
+            patch("sys.stderr", io.StringIO()),
+            patch("audiobook_ai.casting.LOCAL_OLLAMA.open", return_value=self.unresolved_reply()),
+            patch("audiobook_ai.__main__.load_cuda_speech", return_value=Speech([]).generate),
+            patch("builtins.input", side_effect=["aiden", "yes", "quit"]),
+            self.assertRaises(SystemExit),
+        ):
+            main()
+        self.assertIn("Unresolved speaker", stdout.getvalue())
+        self.assertIn("Voice: aiden", stdout.getvalue())
+        self.assertIn("“Come in,”", stdout.getvalue())
+        self.assertNotIn("Whisper: None", stdout.getvalue())
+        self.assertFalse(self.output.exists())
+
+    def unresolved_dialogue(self) -> Conversion:
+        with patch("audiobook_ai.casting.LOCAL_OLLAMA.open", return_value=self.unresolved_reply()):
+            conversion = Conversion(
+                read_chapters(self.epub), [1], "ryan", self.directory, cast_planner=plan_voice_cast,
+            )
+        return conversion
+
+    def test_passing_dialogue_needs_speaker_review_for_each_take(self) -> None:
+        conversion = self.unresolved_dialogue()
+        conversion.approve_voice_cast(VoiceCast("aiden", {}))
+        speech = Speech([*TRANSCRIPTS[:2], "Come in", "She said", "Come in"])
+        conversion.render(speech.generate, speech.transcribe)
+        review, = conversion.pending_reviews
+        self.assertEqual(review.reasons, ("Unresolved speaker",))
+        self.assertEqual(review.passage.source_text, "“Come in,”")
+        self.assertEqual(review.take.audio, speech.checked[2])
+        self.assertTrue(review.take.passed)
+        conversion.preview(self.output)
+        self.assert_mp3_passage_order(4)
+        with self.assertRaises(ExportBlocked):
+            conversion.export(self.output)
+        conversion.approve_take(review.take)
+        conversion.export(self.output)
+        conversion.replace_take(conversion.takes[2], speech.generate, speech.transcribe)
+        with self.assertRaises(ValueError):
+            conversion.approve_take(review.take)
+        with self.assertRaises(ExportBlocked):
+            conversion.export(self.output)
+        replacement, = conversion.pending_reviews
+        conversion.approve_take(replacement.take)
+        conversion.export(self.output)
+        self.assert_mp3_passage_order(4, [300, 450, 900, 750])
+
+    def test_skipping_whisper_still_requires_speaker_review(self) -> None:
+        conversion = self.unresolved_dialogue()
+        conversion.approve_voice_cast(VoiceCast("ryan", {}))
+        conversion.render(Speech([]).generate)
+        with self.assertRaisesRegex(ExportBlocked, "Passage Review"):
+            conversion.export(self.output, require_transcript_check=False)
+        conversion.preview(self.output)
+        self.assert_mp3_passage_order(4)
+        review, = conversion.pending_reviews
+        self.assertEqual(review.reasons, ("Unresolved speaker",))
+        conversion.approve_take(review.take)
+        conversion.export(self.output, require_transcript_check=False)
+
+    def test_unresolved_dialogue_retains_delivery_and_uses_approved_narrator(self) -> None:
+        conversion = self.unresolved_dialogue()
+        self.assertEqual(conversion.proposed_voice_cast, VoiceCast("ryan", {}))
+        conversion.approve_voice_cast(VoiceCast("aiden", {}))
+        self.assertEqual([p.unresolved_speaker for p in conversion.passages], [False, False, True, False])
+        self.assertEqual("".join(p.source_text for p in conversion.passages[2:]), SOURCE[2])
+        speech = Speech([])
+        deliveries = []
+
+        def generate(text, voice, target, *, delivery):
+            deliveries.append(delivery)
+            speech.generate(text, voice, target)
+
+        conversion.render(generate)
+        self.assertEqual(deliveries, ["neutral", "neutral", "soft", "neutral"])
+        self.assertEqual(speech.requests[2:], [("“Come in,”", "aiden"), ("she said.", "aiden")])
 
     def test_cast_rejects_rewritten_dialogue_and_dialogue_on_titles(self) -> None:
         chapters = read_chapters(self.epub)

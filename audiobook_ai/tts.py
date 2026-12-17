@@ -1,10 +1,23 @@
 """Load Qwen3-TTS on an NVIDIA GPU and generate one WAV per passage."""
 
 from collections.abc import Callable
+from inspect import signature
 from pathlib import Path
 
 
-def load_cuda_speech() -> Callable[[str, str, Path], None]:
+def adapt_generator(generate: Callable[..., None]) -> Callable[..., None]:
+    """Keep three-argument generators usable alongside delivery-aware generators."""
+    try:
+        signature(generate).bind("", "", Path(), delivery="neutral")
+    except (TypeError, ValueError):
+        def legacy(text: str, voice: str, target: Path, *, delivery: str) -> None:
+            generate(text, voice, target)
+
+        return legacy
+    return generate
+
+
+def load_cuda_speech() -> Callable[..., None]:
     try:
         import torch
     except ImportError as exc:
@@ -32,9 +45,11 @@ def load_cuda_speech() -> Callable[[str, str, Path], None]:
         attn_implementation="eager",
     )
 
-    def generate(text: str, voice: str, target: Path) -> None:
+    def generate(text: str, voice: str, target: Path, *, delivery: str = "neutral") -> None:
+        # CustomVoice ignores instruct on 0.6B and applies it on capable checkpoints.
+        options = {} if delivery == "neutral" else {"instruct": f"Use a {delivery} delivery."}
         recordings, sample_rate = model.generate_custom_voice(
-            text=text, speaker=voice.strip().lower(), language="English", non_streaming_mode=True,
+            text=text, speaker=voice.strip().lower(), language="English", non_streaming_mode=True, **options,
         )
         if len(recordings) != 1:
             raise ValueError("Qwen3-TTS did not return one complete recording for the passage.")
