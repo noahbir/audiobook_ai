@@ -2,6 +2,14 @@
 
 Turn selected chapters from an English EPUB into an MP3 for private listening. The CLI supports local Qwen3-TTS on an NVIDIA GPU, [local Higgs Audio V3](#local-higgs-audio-v3), and optional transcription.
 
+## Open source and cross-platform goals
+
+The goal of Audiobook AI is to make it easy for anyone to turn an EPUB into an audiobook on the computer they already own. Developing the project in the open lets people see how their books are processed, adapt the code to their needs, and share improvements.
+
+The current setup targets NVIDIA GPUs on Linux or Windows through WSL 2. The long-term goal is to support Linux, Windows, and macOS natively, including on computers without a dedicated GPU. On each platform, you should be able to choose chapters, preview voices, and export an MP3 without uploading your book to a third-party service.
+
+You can help by testing the setup on your computer, reporting where you get stuck, or contributing support for another speech engine. If you report a setup issue, include your operating system, CPU, and GPU if you have one.
+
 ## Set up on an NVIDIA PC
 
 On Linux, install FFmpeg with `libmp3lame` and use an NVIDIA driver that detects your GPU in `nvidia-smi`. On Windows, run the Linux setup inside WSL 2 with the NVIDIA driver installed on the Windows host. [NVIDIA WSL setup](https://docs.nvidia.com/cuda/wsl-user-guide/index.html)
