@@ -63,6 +63,26 @@ class PassageReview:
         return tuple(reasons)
 
 
+@dataclass(frozen=True)
+class Progress:
+    """One step of passage rendering, reported to an optional progress listener.
+
+    stage is "generating", "checking", "done" or "resumed". total counts the passages
+    this run will touch; number is the passage's position in the book.
+    """
+
+    stage: str
+    number: int
+    total: int
+    passage: Passage
+    take: Take | None = None
+    attempt: int = 1
+
+
+ProgressListener = Callable[[Progress], None]
+Report = Callable[[str, int], None]
+
+
 class ExportBlocked(ValueError):
     """At least one selected passage lacks a take eligible for export."""
 
@@ -267,7 +287,7 @@ class Conversion:
         self,
         generate: Callable[..., None],
         transcribe: Callable[[Path], str | None] | None = None,
-        *, retries: int = 1,
+        *, retries: int = 1, on_progress: ProgressListener | None = None,
     ) -> None:
         """Generate one lossless WAV per passage and transcribe it when requested."""
         if self._proposal is not None:
@@ -281,28 +301,49 @@ class Conversion:
             for take in self._takes:
                 take.audio.unlink(missing_ok=True)
             self._takes.clear()
+        total = len(self.passages)
+
+        def reporter(index: int) -> Report | None:
+            if on_progress is None:
+                return None
+            return lambda stage, attempt: on_progress(
+                Progress(stage, index + 1, total, self.passages[index], attempt=attempt)
+            )
+
+        def finished(index: int, stage: str = "done") -> None:
+            if on_progress is not None:
+                on_progress(Progress(stage, index + 1, total, self.passages[index], self._takes[index]))
+
         for index, take in enumerate(self._takes):
             passage = self.passages[index]
             if not take.intact():
-                self._takes[index] = self._record(passage, generate, transcribe, retries)
+                self._takes[index] = self._record(passage, generate, transcribe, retries, report=reporter(index))
             elif transcribe is not None and take.transcript is None:
+                if report := reporter(index):
+                    report("checking", 1)
                 checked = self._check(passage, take.audio, transcribe)
                 if checked.transcript is None:
+                    finished(index, "resumed")
                     continue
                 if not checked.passed and retries:
-                    self.replace_take(take, generate, transcribe, retries=retries - 1)
+                    self.replace_take(take, generate, transcribe, retries=retries - 1, report=reporter(index))
+                    finished(index)
                     continue
                 self._takes[index] = replace(checked, approved=take.approved and checked.passed)
             else:
+                finished(index, "resumed")
                 continue
             self._save()
-        for passage in self.passages[len(self._takes):]:
-            self._takes.append(self._record(passage, generate, transcribe, retries))
+            finished(index)
+        for index in range(len(self._takes), total):
+            self._takes.append(self._record(self.passages[index], generate, transcribe, retries, report=reporter(index)))
             self._save()
+            finished(index)
 
     def change_voice_cast(
         self, cast: VoiceCast, generate: Callable[..., None],
         transcribe: Callable[[Path], str | None], *, retries: int = 1,
+        on_progress: ProgressListener | None = None,
     ) -> None:
         """Record and check only existing Takes whose voice assignment changes."""
         if self._proposal is not None:
@@ -322,15 +363,26 @@ class Conversion:
             i for i in range(len(previous))
             if passages[i].voice != self.passages[i].voice.strip().lower()
         ]
+        total = len(changed)
+
+        def emit(i: int, stage: str, take: Take | None = None, attempt: int = 1) -> None:
+            if on_progress is not None:
+                on_progress(Progress(stage, i + 1, total, passages[i], take, attempt))
+
         for i in changed:
             voice = passages[i].voice
             staged = self._staged.get(i)
             if staged and staged[0] == voice and staged[1].intact():
                 updated[i] = staged[1]
+                emit(i, "resumed", updated[i])
                 continue
-            updated[i] = self._record(passages[i], generate, transcribe, retries, require_check=True)
+            updated[i] = self._record(
+                passages[i], generate, transcribe, retries, require_check=True,
+                report=None if on_progress is None else lambda stage, attempt, i=i: emit(i, stage, attempt=attempt),
+            )
             self._staged[i] = (voice, updated[i])
             self._save()
+            emit(i, "done", updated[i])
             if staged:
                 staged[1].audio.unlink(missing_ok=True)
 
@@ -351,13 +403,15 @@ class Conversion:
 
     def replace_take(
         self, take: Take, generate: Callable[..., None],
-        transcribe: Callable[[Path], str | None], *, retries: int = 1,
+        transcribe: Callable[[Path], str | None], *, retries: int = 1, report: Report | None = None,
     ) -> None:
         """Replace only the selected recording, discarding its review decision."""
         validate_retries(retries)
         generate = adapt_generator(generate)
         index = self._takes.index(take)
-        self._takes[index] = self._record(self.passages[index], generate, transcribe, retries, require_check=True)
+        self._takes[index] = self._record(
+            self.passages[index], generate, transcribe, retries, require_check=True, report=report,
+        )
         self._save()
         take.audio.unlink(missing_ok=True)
 
@@ -374,15 +428,21 @@ class Conversion:
     def _record(
         self, passage: Passage, generate: Callable[..., None],
         transcribe: Callable[[Path], str | None] | None, retries: int, *, require_check: bool = False,
+        report: Report | None = None,
     ) -> Take:
+        attempt = 1
         while True:
             with tempfile.NamedTemporaryFile(dir=self._workspace, suffix=".wav", delete=False) as target:
                 audio = Path(target.name)
             try:
+                if report is not None:
+                    report("generating", attempt)
                 generate(passage.expected_speech, passage.voice, audio, delivery=passage.delivery)
                 with wave.open(str(audio), "rb") as wav:
                     if not wav.getnframes():
                         raise ValueError("Speech generation returned empty audio.")
+                if report is not None and transcribe is not None:
+                    report("checking", attempt)
                 take = self._check(passage, audio, transcribe)
                 if require_check and take.transcript is None:
                     raise ValueError("A replacement Take requires a Transcript Check.")
@@ -393,6 +453,7 @@ class Conversion:
                 return take
             audio.unlink()
             retries -= 1
+            attempt += 1
 
     def export(
         self, output: Path, *, require_transcript_check: bool = True,

@@ -32,6 +32,10 @@ python -m audiobook_ai convert example_data/alice-in-wonderland-chapter-1.epub a
   --chapters 1 --voice Ryan --skip-transcript-check
 ```
 
+### Live dashboard
+
+In a terminal, `convert` shows a live dashboard. It has the current stage, a large progress bar with ETA, the passage being generated, the last few finished passages, and CPU, RAM, GPU and VRAM usage. CPU and RAM need `psutil`, and GPU figures need `nvidia-smi`. Both are installed by `requirements-cuda.txt`. When the output is piped or `rich` is missing, the CLI prints one plain line per passage instead.
+
 ## Local Higgs Audio V3
 
 For Higgs, use Python, FFmpeg and the Ollama setup below. You can skip the Qwen3-TTS installation. In a separate environment, follow the [SGLang-Omni Higgs cookbook](https://sgl-project.github.io/sglang-omni/cookbook/higgs_tts.html) for your hardware and obtain access to the [V3 weights](https://huggingface.co/bosonai/higgs-audio-v3-tts-4b).

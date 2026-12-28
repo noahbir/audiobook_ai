@@ -165,6 +165,7 @@ def _request_dialogue(
 
 def plan_voice_cast(
     blocks: Sequence[CastingBlock], narrator: str,
+    *, on_batch: Callable[[int, int], None] | None = None,
 ) -> tuple[VoiceCast, dict[int, list[DialogueCue]]]:
     """Resolve Qwen's exact excerpts to offsets in the original text."""
     narrator = preset_voice(narrator)
@@ -173,6 +174,8 @@ def plan_voice_cast(
     cues: dict[int, list[DialogueCue]] = {}
     batches = _batches(blocks)
     for index, batch in enumerate(batches):
+        if on_batch is not None:
+            on_batch(index, len(batches))
         annotatable = {block.number: block.text for block in batch if not block.heading}
         last = index == len(batches) - 1
         dialogue = _request_dialogue(
@@ -213,6 +216,8 @@ def plan_voice_cast(
                     voice = next((preset for preset in PRESET_VOICES if preset not in used), voice)
                 characters[name] = voice
             cues.setdefault(number, []).append(DialogueCue(start, end, name, delivery))
+    if on_batch is not None:
+        on_batch(len(batches), len(batches))
     for block_cues in cues.values():
         block_cues.sort(key=lambda cue: cue.start)
         if any(left.end > right.start for left, right in zip(block_cues, block_cues[1:])):

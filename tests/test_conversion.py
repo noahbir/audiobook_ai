@@ -399,6 +399,23 @@ class ConversionTest(unittest.TestCase):
         self.assertEqual([take.transcript for take in conversion.takes], TRANSCRIPTS[:3])
         conversion.export(self.output)
 
+    def test_render_reports_progress_including_retries_and_resumed_passages(self) -> None:
+        def run(speech: Speech) -> list[tuple[str, int, int, int]]:
+            events = []
+            conversion = Conversion(read_chapters(self.epub), [1], "ryan", self.directory, resume=True)
+            conversion.render(speech.generate, speech.transcribe, on_progress=lambda event: events.append(
+                (event.stage, event.number, event.total, event.attempt),
+            ))
+            return events
+
+        self.assertEqual(run(Speech([TRANSCRIPTS[0], "Doctor Vale", *TRANSCRIPTS[1:3]])), [
+            ("generating", 1, 3, 1), ("checking", 1, 3, 1), ("done", 1, 3, 1),
+            ("generating", 2, 3, 1), ("checking", 2, 3, 1),
+            ("generating", 2, 3, 2), ("checking", 2, 3, 2), ("done", 2, 3, 1),
+            ("generating", 3, 3, 1), ("checking", 3, 3, 1), ("done", 3, 3, 1),
+        ])
+        self.assertEqual(run(Speech([])), [("resumed", n, 3, 1) for n in (1, 2, 3)])
+
     def test_listener_can_preview_and_approve_the_exact_flagged_take(self) -> None:
         conversion = Conversion(read_chapters(self.epub), [2], "ryan", self.directory)
         speech = Speech(["Chapter two", "First omission", "Come in"])

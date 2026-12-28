@@ -2,6 +2,7 @@
 
 import argparse
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 import subprocess
 import tempfile
@@ -10,13 +11,18 @@ import wave
 from . import Conversion, VoiceCast, plan_voice_cast, read_chapters
 from .casting import PRESET_VOICES, preset_voice
 from .conversion import validate_retries
+from .dashboard import PlainDashboard, RichDashboard, make_dashboard
 from .higgs import HiggsSpeech
 from .mastering import validate_mastering
 from .tts import adapt_generator, load_cuda_speech
 
 
-def review_voice_cast(proposal: VoiceCast) -> VoiceCast:
-    print(f"Review the proposed Voice Cast. Available presets: {', '.join(PRESET_VOICES)}.")
+Dashboard = PlainDashboard | RichDashboard
+
+
+def review_voice_cast(proposal: VoiceCast, ui: Dashboard | None = None) -> VoiceCast:
+    ui = ui or PlainDashboard()
+    ui.show_cast(proposal, list(PRESET_VOICES))
 
     def choose(label: str, proposed: str) -> str:
         while True:
@@ -24,7 +30,7 @@ def review_voice_cast(proposal: VoiceCast) -> VoiceCast:
             try:
                 return preset_voice(choice.strip() or proposed)
             except ValueError as exc:
-                print(exc)
+                ui.note(str(exc))
 
     try:
         narrator = choose("Narrator", proposal.narrator)
@@ -36,13 +42,11 @@ def review_voice_cast(proposal: VoiceCast) -> VoiceCast:
     raise ValueError("Voice Cast approval was cancelled.")
 
 
-def review_passages(conversion: Conversion, preview: Path) -> None:
-    for review in conversion.pending_reviews:
-        print(f"Passage {review.number}, chapter {review.passage.chapter}: {review.passage.source_text}")
-        print(f"Review: {', '.join(review.reasons)}")
-        print(f"Voice: {review.passage.voice}")
-        if review.take.transcript is not None:
-            print(f"Whisper: {review.take.transcript}")
+def review_passages(conversion: Conversion, preview: Path, ui: Dashboard | None = None) -> None:
+    ui = ui or PlainDashboard()
+    reviews = conversion.pending_reviews
+    for index, review in enumerate(reviews, 1):
+        ui.show_review(review, index, len(reviews))
         heard = False
         while True:
             try:
@@ -55,7 +59,7 @@ def review_passages(conversion: Conversion, preview: Path) -> None:
                 if heard:
                     conversion.approve_take(review.take)
                     break
-                print("Play the flagged Take before approving it.")
+                ui.note("Play the flagged Take before approving it.")
             elif action in {"play", "preview"}:
                 if action == "preview" and not preview.exists():
                     conversion.preview(preview)
@@ -89,7 +93,9 @@ class WhisperTranscriber:
             return transcript.read_text(encoding="utf-8").strip() if transcript.is_file() else None
 
 
-def speech_backend(args: argparse.Namespace) -> tuple[str, Callable[..., None], bool]:
+def speech_backend(
+    args: argparse.Namespace, notify: Callable[[str], None] = print,
+) -> tuple[str, Callable[..., None], bool]:
     if args.backend == "higgs":
         if not args.higgs_voices:
             raise ValueError("Provide --higgs-voices for local Higgs Audio V3.")
@@ -101,8 +107,9 @@ def speech_backend(args: argparse.Namespace) -> tuple[str, Callable[..., None], 
     def generate(text: str, voice: str, target: Path, *, delivery: str) -> None:
         nonlocal speech
         if speech is None:
-            print("Loading local Qwen3-TTS on the NVIDIA GPU.", flush=True)
+            notify("Loading local Qwen3-TTS on the NVIDIA GPU.")
             speech = adapt_generator(load_cuda_speech())
+            notify("")
         speech(text, voice, target, delivery=delivery)
 
     return "cuda", generate, args.voice_cast or args.voice is None
@@ -148,24 +155,36 @@ def main() -> None:
             raise ValueError("--recast requires --whisper-model.")
         validate_mastering(args.pause_ms, args.loudness_lufs)
         transcribe = WhisperTranscriber(args.whisper_model).transcribe if args.whisper_model else None
-        backend, generate, use_cast = speech_backend(args)
-        workspace = args.workspace or Path(f"{args.output}.work")
-        conversion = Conversion(
-            chapters, args.chapters, args.voice if args.voice is not None else "ryan", workspace,
-            cast_planner=plan_voice_cast if use_cast else None, resume=True, backend=backend,
-        )
-        if (proposal := conversion.proposed_voice_cast) is not None:
-            conversion.approve_voice_cast(review_voice_cast(proposal))
-        if args.recast and proposal is None:
-            cast = review_voice_cast(conversion.approved_voice_cast)
-            conversion.change_voice_cast(cast, generate, transcribe, retries=args.retries)
-        conversion.render(generate, transcribe, retries=args.retries)
-        with tempfile.TemporaryDirectory(dir=workspace) as directory:
-            review_passages(conversion, Path(directory) / "preview.mp3")
-        conversion.export(
-            args.output, require_transcript_check=not args.skip_transcript_check,
-            pause_ms=args.pause_ms, loudness_lufs=args.loudness_lufs,
-        )
+        with make_dashboard(args.source.name, args.output.name, args.backend) as ui:
+            backend, generate, use_cast = speech_backend(args, ui.status)
+            workspace = args.workspace or Path(f"{args.output}.work")
+            ui.stage("Cast", "Planning Voice Cast" if use_cast else "Preparing passages")
+            conversion = Conversion(
+                chapters, args.chapters, args.voice if args.voice is not None else "ryan", workspace,
+                cast_planner=partial(plan_voice_cast, on_batch=ui.batch) if use_cast else None,
+                resume=True, backend=backend,
+            )
+            if (proposal := conversion.proposed_voice_cast) is not None:
+                with ui.paused():
+                    cast = review_voice_cast(proposal, ui)
+                conversion.approve_voice_cast(cast)
+            if args.recast and proposal is None:
+                with ui.paused():
+                    cast = review_voice_cast(conversion.approved_voice_cast, ui)
+                ui.stage("Render", "Re-recording voices")
+                conversion.change_voice_cast(cast, generate, transcribe, retries=args.retries, on_progress=ui.passage)
+            ui.stage("Render", "Rendering")
+            conversion.render(generate, transcribe, retries=args.retries, on_progress=ui.passage)
+            ui.stage("Review", "Passage Review")
+            if conversion.pending_reviews:
+                with tempfile.TemporaryDirectory(dir=workspace) as directory, ui.paused():
+                    review_passages(conversion, Path(directory) / "preview.mp3", ui)
+            ui.stage("Export", "Mastering MP3")
+            conversion.export(
+                args.output, require_transcript_check=not args.skip_transcript_check,
+                pause_ms=args.pause_ms, loudness_lufs=args.loudness_lufs,
+            )
+            ui.finish(f"Exported {args.output}")
         print(f"Exported {args.output}")
     except (OSError, RuntimeError, ValueError, wave.Error, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"{parser.prog}: {exc}\n")
