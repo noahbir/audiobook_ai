@@ -58,6 +58,8 @@ python3 -m audiobook_ai convert example_data/alice-in-wonderland-chapter-1.epub 
 ffmpeg -v error -xerror -i alice-higgs.mp3 -f null -
 ```
 
+The first time a voice is used, the CLI saves a voice profile next to its clip, such as `voices/ryan.json`. It records the reference clip's SHA-256 digest, its transcript, a fixed seed and the sampling settings: temperature 0.6, top-p 0.8 and top-k 30. Every passage and every later run sends the same profile, so a character keeps one sound throughout the book. If `ryan.wav` or `ryan.txt` changes afterward, conversion stops instead of mixing two versions of the voice. Delete `ryan.json` to keep the new clip. You can edit the seed or sampling values in the profile. Lower temperatures vary less but are more likely to skip or repeat words, which Transcript Checks catch. Recordings made before a profile changed keep their old sound, so use a fresh workspace to hear the change throughout.
+
 Higgs always requires chapter analysis and cast approval, even with `--voice`. Each passage goes to the local server with one reference clip, its transcript and any delivery token. Use `--whisper-model models/ggml-base.en.bin` in place of `--skip-transcript-check` for the same checks as Qwen3-TTS.
 
 ## Convert an EPUB
