@@ -1,6 +1,6 @@
 """Generate, check, and export the selected Narration Passages."""
 
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import asdict, dataclass, replace
 from hashlib import file_digest, sha256
 import json
@@ -9,7 +9,7 @@ import tempfile
 from types import MappingProxyType
 import wave
 
-from .casting import CastPlanner, CastingBlock, DialogueCue, VoiceCast, preset_voice
+from .casting import PRESET_VOICES, CastPlanner, CastingBlock, DialogueCue, VoiceCast, preset_voice
 from .epub import Chapter
 from .mastering import master_mp3
 from .speech import expected_speech, spoken_words
@@ -125,9 +125,9 @@ def _cast_passages(
         yield Passage(block.chapter, prose, expected_speech(prose.strip()), cast.narrator)
 
 
-def _preset_cast(cast: VoiceCast) -> VoiceCast:
-    return VoiceCast(preset_voice(cast.narrator), MappingProxyType({
-        name: preset_voice(voice) for name, voice in cast.characters.items()
+def _preset_cast(cast: VoiceCast, voices: Collection[str]) -> VoiceCast:
+    return VoiceCast(preset_voice(cast.narrator, voices), MappingProxyType({
+        name: preset_voice(voice, voices) for name, voice in cast.characters.items()
     }))
 
 
@@ -140,6 +140,7 @@ class Conversion:
     def __init__(
         self, chapters: Sequence[Chapter], selected: Sequence[int], narrator_voice: str, workspace: Path,
         *, cast_planner: CastPlanner | None = None, resume: bool = False, backend: str = "",
+        voices: Collection[str] = PRESET_VOICES,
     ) -> None:
         selected_numbers = set(selected)
         if not selected_numbers or selected_numbers - {chapter.number for chapter in chapters}:
@@ -147,6 +148,7 @@ class Conversion:
         if not narrator_voice.strip():
             raise ValueError("An approved narrator voice is required.")
         self._workspace = workspace
+        self._voices = voices
         texts = (
             (chapter.number, text, index in chapter.heading_blocks
              if chapter.heading_blocks is not None else block == chapter.title)
@@ -241,7 +243,7 @@ class Conversion:
             raise ValueError("There is no Voice Cast awaiting approval.")
         if cast.characters.keys() != self._proposal.characters.keys():
             raise ValueError("Approve a voice for every proposed character.")
-        approved = _preset_cast(cast)
+        approved = _preset_cast(cast, self._voices)
         self._passages = self._assign_voices(approved)
         self._proposal = None
         self._cast = approved
@@ -282,6 +284,10 @@ class Conversion:
         if missing:
             raise ExportBlocked(f"Audio is missing or changed for passages {', '.join(missing)}.")
         return [take.audio for take in self._takes]
+
+    def should_retry(self, passage: Passage, transcript: str) -> bool:
+        """Decide whether to re-record a failed check. Skipping keeps the review flag."""
+        return True
 
     def render(
         self,
@@ -325,7 +331,7 @@ class Conversion:
                 if checked.transcript is None:
                     finished(index, "resumed")
                     continue
-                if not checked.passed and retries:
+                if not checked.passed and retries and self.should_retry(passage, checked.transcript):
                     self.replace_take(take, generate, transcribe, retries=retries - 1, report=reporter(index))
                     finished(index)
                     continue
@@ -354,7 +360,7 @@ class Conversion:
             raise ValueError("Voice changes require Transcript Checks.")
         validate_retries(retries)
         generate = adapt_generator(generate)
-        approved = _preset_cast(cast)
+        approved = _preset_cast(cast, self._voices)
         passages = self._assign_voices(approved)
         previous_cast, previous_passages = self._cast, self._passages
         previous = self._takes
@@ -449,7 +455,8 @@ class Conversion:
             except BaseException:
                 audio.unlink(missing_ok=True)
                 raise
-            if take.transcript is None or take.passed or retries == 0:
+            if (take.transcript is None or take.passed or retries == 0
+                    or not self.should_retry(passage, take.transcript)):
                 return take
             audio.unlink()
             retries -= 1

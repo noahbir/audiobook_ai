@@ -1,3 +1,4 @@
+from base64 import b64decode
 import json
 from pathlib import Path
 import tempfile
@@ -5,6 +6,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from audiobook_ai.drama import DramaSpeech
 from audiobook_ai.higgs import HiggsSpeech
 
 
@@ -21,14 +23,15 @@ class VoiceProfileTest(unittest.TestCase):
     def tearDown(self) -> None:
         self.temp.cleanup()
 
-    def speak(self, speech: HiggsSpeech, text: str = "Hello.", voice: str = "ryan") -> None:
+    def speak(self, speech: HiggsSpeech, text: str = "Hello.", voice: str = "ryan", delivery: str = "neutral") -> None:
         def respond():
             return SimpleNamespace(status=200, read=lambda: b"RIFF audio")
 
         with patch("http.client.HTTPConnection") as connect:
             connection = connect.return_value
             connection.getresponse.side_effect = respond
-            speech(text, voice, self.voices / "out.wav", delivery="neutral")
+            speech(text, voice, self.voices / "out.wav", delivery=delivery)
+            self.port = connect.call_args.args[1] if connect.called else None
             if connection.request.called:
                 self.payloads.append(json.loads(connection.request.call_args.args[2]))
 
@@ -76,6 +79,23 @@ class VoiceProfileTest(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "ryan.txt changed"):
             self.speak(HiggsSpeech(self.voices))
+
+    def test_drama_sends_inline_clip_and_direction_with_its_own_profile(self) -> None:
+        self.speak(HiggsSpeech(self.voices))
+        self.assertEqual(self.port, 8000)
+        self.speak(DramaSpeech(self.voices), "Come in.", delivery="whispered")
+
+        self.assertEqual(self.port, 8001)
+        payload = self.payloads[-1]
+        self.assertEqual(payload["model"], "drama-3")
+        self.assertEqual(payload["input"], "[whispering] Come in.")
+        self.assertEqual(payload["voice_ref"]["type"], "base64")
+        self.assertEqual(b64decode(payload["voice_ref"]["data"]), b"RIFF ryan reference")
+        self.assertEqual(payload["reference_text"], "I am Ryan.")
+        self.assertNotIn("top_k", payload)
+        profile = json.loads((self.voices / "ryan.drama3.json").read_text(encoding="utf-8"))
+        self.assertEqual((payload["seed"], payload["temperature"]), (profile["seed"], 1.0))
+        self.assertEqual(json.loads((self.voices / "ryan.json").read_text(encoding="utf-8"))["temperature"], 0.6)
 
 
 if __name__ == "__main__":

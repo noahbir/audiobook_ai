@@ -1,10 +1,12 @@
 """List Source EPUB chapters and export an audiobook locally."""
 
 import argparse
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from functools import partial
 from pathlib import Path
+import shlex
 import subprocess
+import sys
 import tempfile
 import wave
 
@@ -12,7 +14,8 @@ from . import Conversion, VoiceCast, plan_voice_cast, read_chapters
 from .casting import PRESET_VOICES, preset_voice
 from .conversion import validate_retries
 from .dashboard import PlainDashboard, RichDashboard, make_dashboard
-from .higgs import HiggsSpeech
+from .drama import DramaSpeech
+from .higgs import HiggsSpeech, character_presets, reference_voices
 from .mastering import validate_mastering
 from .tts import adapt_generator, load_cuda_speech
 
@@ -20,15 +23,17 @@ from .tts import adapt_generator, load_cuda_speech
 Dashboard = PlainDashboard | RichDashboard
 
 
-def review_voice_cast(proposal: VoiceCast, ui: Dashboard | None = None) -> VoiceCast:
+def review_voice_cast(
+    proposal: VoiceCast, ui: Dashboard | None = None, voices: Collection[str] = PRESET_VOICES,
+) -> VoiceCast:
     ui = ui or PlainDashboard()
-    ui.show_cast(proposal, list(PRESET_VOICES))
+    ui.show_cast(proposal, list(voices))
 
     def choose(label: str, proposed: str) -> str:
         while True:
             choice = input(f"{label} [{proposed}]: ")
             try:
-                return preset_voice(choice.strip() or proposed)
+                return preset_voice(choice.strip() or proposed, voices)
             except ValueError as exc:
                 ui.note(str(exc))
 
@@ -69,10 +74,11 @@ def review_passages(conversion: Conversion, preview: Path, ui: Dashboard | None 
 
 
 class WhisperTranscriber:
-    def __init__(self, model: Path) -> None:
+    def __init__(self, model: Path, *, timeout: float | None = None) -> None:
         if not model.is_file():
             raise ValueError(f"Whisper model does not exist: {model}")
         self.model = model.resolve()
+        self.timeout = timeout
 
     def transcribe(self, audio: Path) -> str | None:
         with tempfile.TemporaryDirectory(dir=audio.parent) as directory:
@@ -82,25 +88,36 @@ class WhisperTranscriber:
                 ["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-i", str(audio),
                  "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(input_wav)],
                 check=True,
+                timeout=self.timeout,
             )
-            subprocess.run(
-                ["whisper-cli", "-m", str(self.model), "-f", str(input_wav),
-                 "-l", "en", "-otxt", "-of", str(prefix), "-np"],
-                stdout=subprocess.DEVNULL,
-                check=True,
-            )
+            try:
+                # whisper-cli logs to stderr even with -np, which would break the live dashboard.
+                subprocess.run(
+                    ["whisper-cli", "-m", str(self.model), "-f", str(input_wav),
+                     "-l", "en", "-otxt", "-of", str(prefix), "-np"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.PIPE,
+                    check=True,
+                    timeout=self.timeout,
+                )
+            except subprocess.CalledProcessError as exc:
+                details = (exc.stderr or b"").decode(errors="replace").strip()
+                raise RuntimeError(f"whisper-cli failed (exit {exc.returncode}). {details}".strip()) from exc
             transcript = prefix.with_suffix(".txt")
             return transcript.read_text(encoding="utf-8").strip() if transcript.is_file() else None
+
+
+CLONING_BACKENDS = {"higgs": HiggsSpeech, "drama3": DramaSpeech}
 
 
 def speech_backend(
     args: argparse.Namespace, notify: Callable[[str], None] = print,
 ) -> tuple[str, Callable[..., None], bool]:
-    if args.backend == "higgs":
-        if not args.higgs_voices:
-            raise ValueError("Provide --higgs-voices for local Higgs Audio V3.")
-        higgs = HiggsSpeech(args.higgs_voices)
-        return f"higgs:{higgs.voices}", higgs, True
+    if args.backend in CLONING_BACKENDS:
+        if not args.voices:
+            raise ValueError(f"Provide --voices for the {args.backend} backend.")
+        cloned = CLONING_BACKENDS[args.backend](args.voices)
+        return f"{args.backend}:{cloned.voices}", cloned, args.voice_cast or args.voice is None
 
     speech = None
 
@@ -113,6 +130,21 @@ def speech_backend(
         speech(text, voice, target, delivery=delivery)
 
     return "cuda", generate, args.voice_cast or args.voice is None
+
+
+def choose_from_menu() -> list[str]:
+    """Open the start menu when the CLI is run by itself in a terminal."""
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        return []
+    try:
+        from .menu import start_menu
+    except ImportError:  # Native Windows Python has no curses.
+        return []
+    argv = start_menu()
+    if argv is None:
+        raise SystemExit(0)
+    print(f"To repeat or resume: python3 -m audiobook_ai {shlex.join(argv)}")
+    return argv
 
 
 def main() -> None:
@@ -130,16 +162,17 @@ def main() -> None:
         "--voice-cast", action="store_true", help="Plan and approve character voices, even with --voice supplied.",
     )
     convert.add_argument("--recast", action="store_true", help="Review and change saved voices with Transcript Checks.")
-    convert.add_argument("--backend", choices=("cuda", "higgs"), default="cuda",
-                         help="Use Qwen3-TTS on CUDA (default) or local Higgs Audio V3.")
-    convert.add_argument("--higgs-voices", type=Path, help="Directory of reference WAVs and transcripts.")
+    convert.add_argument("--backend", choices=("cuda", *CLONING_BACKENDS), default="cuda",
+                         help="Use Qwen3-TTS on CUDA (default), Higgs Audio V3 or Fish Audio Drama 3.")
+    convert.add_argument("--voices", "--higgs-voices", type=Path, dest="voices",
+                         help="Directory of reference WAVs and transcripts, for Higgs and Drama 3.")
     convert.add_argument("--retries", type=int, default=1, help="Extra Takes per speech error (default 1).")
     convert.add_argument("--pause-ms", type=int, default=0, help="Silence between passages in milliseconds (0–60000).")
     convert.add_argument("--loudness-lufs", type=float, help="Target integrated loudness in LUFS (-70 to -5).")
     checks = convert.add_mutually_exclusive_group(required=True)
     checks.add_argument("--whisper-model", type=Path, help="Check each passage using this model.")
     checks.add_argument("--skip-transcript-check", action="store_true", help="Export without running Whisper.")
-    args = parser.parse_args()
+    args = parser.parse_args(sys.argv[1:] or choose_from_menu())
 
     try:
         chapters = read_chapters(args.source)
@@ -159,18 +192,25 @@ def main() -> None:
             backend, generate, use_cast = speech_backend(args, ui.status)
             workspace = args.workspace or Path(f"{args.output}.work")
             ui.stage("Cast", "Planning Voice Cast" if use_cast else "Preparing passages")
+            narrator = args.voice if args.voice is not None else "ryan"
+            voices, presets = PRESET_VOICES, PRESET_VOICES
+            if args.backend in CLONING_BACKENDS:
+                voices, presets = reference_voices(args.voices), character_presets(args.voices, narrator)
+            plan = partial(
+                plan_voice_cast, on_batch=ui.batch, review_invalid_cues=True,
+                voices={*PRESET_VOICES, *voices}, presets=presets,
+            )
             conversion = Conversion(
-                chapters, args.chapters, args.voice if args.voice is not None else "ryan", workspace,
-                cast_planner=partial(plan_voice_cast, on_batch=ui.batch) if use_cast else None,
-                resume=True, backend=backend,
+                chapters, args.chapters, narrator, workspace, cast_planner=plan if use_cast else None,
+                resume=True, backend=backend, voices=voices,
             )
             if (proposal := conversion.proposed_voice_cast) is not None:
                 with ui.paused():
-                    cast = review_voice_cast(proposal, ui)
+                    cast = review_voice_cast(proposal, ui, voices)
                 conversion.approve_voice_cast(cast)
             if args.recast and proposal is None:
                 with ui.paused():
-                    cast = review_voice_cast(conversion.approved_voice_cast, ui)
+                    cast = review_voice_cast(conversion.approved_voice_cast, ui, voices)
                 ui.stage("Render", "Re-recording voices")
                 conversion.change_voice_cast(cast, generate, transcribe, retries=args.retries, on_progress=ui.passage)
             ui.stage("Render", "Rendering")

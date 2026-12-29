@@ -547,7 +547,7 @@ class ConversionTest(unittest.TestCase):
             blocks = context["blocks"]
             chapters = {block["chapter"] for block in blocks}
             events.append(("analysis", chapters, payload["keep_alive"]))
-            self.assertEqual(context["known_speakers"], {"Dr. Vale": "serena"} if 2 in chapters else {})
+            self.assertEqual(context["known_speakers"], {"Dr. Vale": "voice_3"} if 2 in chapters else {})
             dialogue = [
                 {
                     "block": block["number"], "text": "“Come in,”", "occurrence": 1,
@@ -614,7 +614,7 @@ class ConversionTest(unittest.TestCase):
         args = [
             "audiobook_ai", "convert", str(self.epub), str(self.output),
             "--chapters", "1", "--voice", "ryan", "--whisper-model", "stub.bin",
-            "--backend", "higgs", "--higgs-voices", str(self.directory),
+            "--backend", "higgs", "--voice-cast", "--higgs-voices", str(self.directory),
         ]
 
         def respond():
@@ -751,6 +751,71 @@ class ConversionTest(unittest.TestCase):
         self.assertEqual(requests[1]["preceding_text"], "Vale turned.")
         self.assertEqual(requests[1]["following_text"], "Vale asked.")
         self.assertEqual(tuple(p.source_text for p in conversion.passages), chapter.blocks)
+
+    def looping_chat(self, stuck: str, requests: list[list[int]]):
+        """Answer like Qwen, running out of tokens whenever the stuck text is included."""
+        def chat(request, *, timeout):
+            blocks = json.loads(json.loads(request.data)["messages"][-1]["content"])["blocks"]
+            requests.append([block["number"] for block in blocks])
+            if any(stuck in block["text"] for block in blocks) and (len(blocks) > 1 or stuck == "Stay"):
+                return io.BytesIO(json.dumps({
+                    "done": True, "done_reason": "length", "message": {"content": '{"dialogue": [{"block"'},
+                }).encode())
+            cues = [{
+                "block": block["number"], "text": block["text"], "occurrence": 1,
+                "speaker": "Vale", "voice": "serena", "delivery": "neutral",
+            } for block in blocks if block["text"].startswith("“")]
+            return io.BytesIO(json.dumps({
+                "done": True, "message": {"content": json.dumps({"dialogue": cues})},
+            }).encode())
+        return chat
+
+    def test_analysis_splits_a_batch_when_the_model_does_not_finish(self) -> None:
+        chapter = Chapter(1, "Arrival", ("Vale turned.", "“Who?”", "Rain fell.", "“Go.”"))
+        requests, progress = [], []
+        with patch("audiobook_ai.casting.LOCAL_OLLAMA.open", side_effect=self.looping_chat("Who", requests)):
+            conversion = Conversion(
+                [chapter], [1], "ryan", self.directory,
+                cast_planner=lambda blocks, narrator: plan_voice_cast(
+                    blocks, narrator, on_batch=lambda done, total: progress.append((done, total)),
+                ),
+            )
+        self.assertEqual(requests, [[1, 2, 3, 4], [1, 2], [1], [2], [3, 4]])
+        self.assertEqual(progress[-1], (3, 3))
+        self.assertEqual(tuple(p.source_text for p in conversion.passages), chapter.blocks)
+        self.assertEqual([p.speaker for p in conversion.passages], [None, "Vale", None, "Vale"])
+
+    def test_analysis_never_casts_a_voice_or_the_narrator_as_a_character(self) -> None:
+        chapter = Chapter(1, "Arrival", ("“Who?”", "“Me.”", "“Go.”", "“Stay.”", "“Hush.”"))
+        speakers = [("voice_2", "voice_2"), ("Narrator", "voice_1"), ("Dylan", "voice_2"), ("Vale", "voice_3"), ("null", None)]
+        reply = {"dialogue": [
+            {"block": number, "text": text, "occurrence": 1, "speaker": speaker, "voice": voice, "delivery": "neutral"}
+            for number, (text, (speaker, voice)) in enumerate(zip(chapter.blocks, speakers), 1)
+        ]}
+        requests = []
+
+        def chat(request, *, timeout):
+            requests.append(request.data.decode())
+            return io.BytesIO(json.dumps({"done": True, "message": {"content": json.dumps(reply)}}).encode())
+
+        with patch("audiobook_ai.casting.LOCAL_OLLAMA.open", side_effect=chat):
+            conversion = Conversion([chapter], [1], "ryan", self.directory, cast_planner=plan_voice_cast)
+        for voice in ("ryan", "dylan", "uncle_fu", "ono_anna"):
+            self.assertNotIn(voice, requests[0])
+        self.assertEqual(conversion.proposed_voice_cast.characters, {"Dylan": "vivian", "Vale": "serena"})
+        self.assertEqual([p.unresolved_speaker for p in conversion.passages], [True, True, False, False, True])
+
+    def test_analysis_flags_a_single_block_the_model_cannot_finish(self) -> None:
+        chapter = Chapter(1, "Arrival", ("Vale turned.", "“Stay.”", "Rain fell.", "“Go.”"))
+        with patch("audiobook_ai.casting.LOCAL_OLLAMA.open", side_effect=self.looping_chat("Stay", [])):
+            with self.assertRaisesRegex(ValueError, "did not finish"):
+                Conversion([chapter], [1], "ryan", self.directory, cast_planner=plan_voice_cast)
+            with self.assertLogs("audiobook_ai.casting", "WARNING"):
+                conversion = Conversion(
+                    [chapter], [1], "ryan", self.directory,
+                    cast_planner=lambda blocks, narrator: plan_voice_cast(blocks, narrator, review_invalid_cues=True),
+                )
+        self.assertEqual([p.unresolved_speaker for p in conversion.passages], [False, True, False, False])
 
     def unresolved_reply(self) -> io.BytesIO:
         cue = {
