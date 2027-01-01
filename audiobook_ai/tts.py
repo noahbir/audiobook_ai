@@ -6,15 +6,23 @@ from pathlib import Path
 
 
 def adapt_generator(generate: Callable[..., None]) -> Callable[..., None]:
-    """Keep three-argument generators usable alongside delivery-aware generators."""
+    """Keep generators usable that take three arguments, or delivery without attempt."""
+    options = {"delivery": "neutral", "attempt": 1}
     try:
-        signature(generate).bind("", "", Path(), delivery="neutral")
+        accepted = signature(generate)
+        # A bare **options may forward to a generator that predates attempt, so require the name.
+        if "attempt" not in accepted.parameters:
+            del options["attempt"]
+        accepted.bind("", "", Path(), **options)
     except (TypeError, ValueError):
-        def legacy(text: str, voice: str, target: Path, *, delivery: str) -> None:
-            generate(text, voice, target)
+        options = {}
+    if "attempt" in options:
+        return generate
 
-        return legacy
-    return generate
+    def adapted(text: str, voice: str, target: Path, *, delivery: str, attempt: int = 1) -> None:
+        generate(text, voice, target, **({"delivery": delivery} if options else {}))
+
+    return adapted
 
 
 def load_cuda_speech() -> Callable[..., None]:

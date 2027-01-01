@@ -91,7 +91,7 @@ class HiggsSpeech:
         audio = str(self.voices / profile["reference"])
         return {"voice": "default", "references": [{"audio_path": audio, "text": profile["transcript"]}]}
 
-    def __call__(self, text: str, voice: str, target: Path, *, delivery: str) -> None:
+    def __call__(self, text: str, voice: str, target: Path, *, delivery: str, attempt: int = 1) -> None:
         name = voice.strip().lower()
         profile = self.profile(name)
         payload = {
@@ -101,6 +101,9 @@ class HiggsSpeech:
             "response_format": "wav",
             **{key: profile[key] for key in ("seed", *self.sampling) if key in profile},
         }
+        if attempt > 1:
+            # Repeating the seed can repeat the rejected Take. A profile without one counts from 0.
+            payload["seed"] = ((profile.get("seed") or 0) + attempt - 1) % 2**31
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=self.timeout)
         try:
             connection.request("POST", "/v1/audio/speech", json.dumps(payload),

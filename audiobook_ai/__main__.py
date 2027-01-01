@@ -121,13 +121,13 @@ def speech_backend(
 
     speech = None
 
-    def generate(text: str, voice: str, target: Path, *, delivery: str) -> None:
+    def generate(text: str, voice: str, target: Path, *, delivery: str, attempt: int = 1) -> None:
         nonlocal speech
         if speech is None:
             notify("Loading local Qwen3-TTS on the NVIDIA GPU.")
             speech = adapt_generator(load_cuda_speech())
             notify("")
-        speech(text, voice, target, delivery=delivery)
+        speech(text, voice, target, delivery=delivery, attempt=attempt)
 
     return "cuda", generate, args.voice_cast or args.voice is None
 

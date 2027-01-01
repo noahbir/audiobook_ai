@@ -13,9 +13,10 @@ import wave
 from zipfile import ZipFile
 
 from audiobook_ai import Conversion, ExportBlocked, VoiceCast, plan_voice_cast, read_chapters
-from audiobook_ai.__main__ import main
+from audiobook_ai.__main__ import main, speech_backend
 from audiobook_ai.epub import Chapter
 from audiobook_ai.casting import DialogueCue
+from audiobook_ai.tts import adapt_generator
 
 
 def write_epub(path: Path) -> None:
@@ -398,6 +399,44 @@ class ConversionTest(unittest.TestCase):
         self.assertEqual(len(set(speech.checked)), 4)
         self.assertEqual([take.transcript for take in conversion.takes], TRANSCRIPTS[:3])
         conversion.export(self.output)
+
+    def test_generators_receive_only_the_options_they_accept(self) -> None:
+        calls = []
+
+        def plain(text, voice, target):
+            calls.append({})
+
+        def directed(text, voice, target, *, delivery):
+            calls.append({"delivery": delivery})
+
+        def forwarding(text, voice, target, **options):
+            directed(text, voice, target, **options)
+
+        def seeded(text, voice, target, *, delivery, attempt):
+            calls.append({"delivery": delivery, "attempt": attempt})
+
+        for generate, expected in (
+            (plain, {}), (directed, {"delivery": "sad"}), (forwarding, {"delivery": "sad"}),
+            (seeded, {"delivery": "sad", "attempt": 2}),
+        ):
+            with self.subTest(generate.__name__):
+                adapted = adapt_generator(generate)
+                self.assertIs(adapt_generator(adapted), adapted)
+                adapted("Hello.", "ryan", self.output, delivery="sad", attempt=2)
+                self.assertEqual(calls.pop(), expected)
+
+    def test_lazily_loaded_speech_receives_the_attempt(self) -> None:
+        attempts = []
+
+        def loaded(text, voice, target, *, delivery, attempt):
+            attempts.append(attempt)
+
+        with patch("audiobook_ai.__main__.load_cuda_speech", return_value=loaded):
+            _, generate, _ = speech_backend(
+                SimpleNamespace(backend="cuda", voice_cast=False, voice="ryan"), lambda message: None,
+            )
+            adapt_generator(generate)("Hello.", "ryan", self.output, delivery="neutral", attempt=3)
+        self.assertEqual(attempts, [3])
 
     def test_render_reports_progress_including_retries_and_resumed_passages(self) -> None:
         def run(speech: Speech) -> list[tuple[str, int, int, int]]:

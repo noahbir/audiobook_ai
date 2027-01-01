@@ -39,6 +39,7 @@ class Take:
     audio: Path
     approved: bool = False
     digest: str = ""
+    attempt: int = 1  # Which generation of the passage this is, so a replacement can use a new seed.
 
     def intact(self) -> bool:
         return self.audio.is_file() and self.digest == _audio_digest(self.audio)
@@ -323,11 +324,14 @@ class Conversion:
         for index, take in enumerate(self._takes):
             passage = self.passages[index]
             if not take.intact():
-                self._takes[index] = self._record(passage, generate, transcribe, retries, report=reporter(index))
+                # The recording was lost rather than rejected, so repeat its attempt.
+                self._takes[index] = self._record(
+                    passage, generate, transcribe, retries, report=reporter(index), attempt=take.attempt,
+                )
             elif transcribe is not None and take.transcript is None:
                 if report := reporter(index):
                     report("checking", 1)
-                checked = self._check(passage, take.audio, transcribe)
+                checked = self._check(passage, take.audio, transcribe, take.attempt)
                 if checked.transcript is None:
                     finished(index, "resumed")
                     continue
@@ -417,39 +421,41 @@ class Conversion:
         index = self._takes.index(take)
         self._takes[index] = self._record(
             self.passages[index], generate, transcribe, retries, require_check=True, report=report,
+            attempt=take.attempt + 1,
         )
         self._save()
         take.audio.unlink(missing_ok=True)
 
     @staticmethod
     def _check(
-        passage: Passage, audio: Path, transcribe: Callable[[Path], str | None] | None,
+        passage: Passage, audio: Path, transcribe: Callable[[Path], str | None] | None, attempt: int,
     ) -> Take:
         digest = _audio_digest(audio)
         transcript = transcribe(audio) if transcribe is not None else None
         expected = spoken_words(passage.expected_speech)
         passed = transcript is not None and bool(expected) and spoken_words(transcript) == expected
-        return Take(transcript, passed, audio, digest=digest)
+        return Take(transcript, passed, audio, digest=digest, attempt=attempt)
 
     def _record(
         self, passage: Passage, generate: Callable[..., None],
         transcribe: Callable[[Path], str | None] | None, retries: int, *, require_check: bool = False,
-        report: Report | None = None,
+        report: Report | None = None, attempt: int = 1,
     ) -> Take:
-        attempt = 1
+        """Record until a Take passes. Progress counts this call's tries; attempt counts the passage's."""
+        reported = 1
         while True:
             with tempfile.NamedTemporaryFile(dir=self._workspace, suffix=".wav", delete=False) as target:
                 audio = Path(target.name)
             try:
                 if report is not None:
-                    report("generating", attempt)
-                generate(passage.expected_speech, passage.voice, audio, delivery=passage.delivery)
+                    report("generating", reported)
+                generate(passage.expected_speech, passage.voice, audio, delivery=passage.delivery, attempt=attempt)
                 with wave.open(str(audio), "rb") as wav:
                     if not wav.getnframes():
                         raise ValueError("Speech generation returned empty audio.")
                 if report is not None and transcribe is not None:
-                    report("checking", attempt)
-                take = self._check(passage, audio, transcribe)
+                    report("checking", reported)
+                take = self._check(passage, audio, transcribe, attempt)
                 if require_check and take.transcript is None:
                     raise ValueError("A replacement Take requires a Transcript Check.")
             except BaseException:
@@ -460,6 +466,7 @@ class Conversion:
                 return take
             audio.unlink()
             retries -= 1
+            reported += 1
             attempt += 1
 
     def export(

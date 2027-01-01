@@ -2,6 +2,10 @@
 
 These calls match the CLI features in the [usage guide](usage.md).
 
+## Speech generators
+
+A generator is called as `generate(text, voice, target)` and writes a WAV to `target`. If it accepts a `delivery` keyword, it also receives the delivery cue. If it names both `delivery` and `attempt`, it also receives the attempt number: 1 for a passage's first recording, and one more each time a Take is rejected, including by `replace_take`. Use `attempt` to vary the seed so that a new Take differs from the rejected one.
+
 ## Change an approved voice
 
 Pass the revised `VoiceCast` to `conversion.change_voice_cast(cast, generate, transcribe)`. This updates existing Takes. For an interrupted conversion, call `conversion.render(generate, transcribe)` afterward to finish the remaining passages in the saved workspace.
