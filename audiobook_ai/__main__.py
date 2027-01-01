@@ -85,7 +85,7 @@ class WhisperTranscriber:
             prefix = Path(directory) / "transcript"
             input_wav = Path(directory) / "speech.wav"
             subprocess.run(
-                ["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-i", str(audio),
+                ["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-f", "wav", "-i", str(audio),
                  "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(input_wav)],
                 check=True,
                 timeout=self.timeout,
