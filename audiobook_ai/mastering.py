@@ -28,7 +28,8 @@ def master_mp3(
                 if index:
                     track.write(silence)
                 subprocess.run(
-                    [*ffmpeg, "-i", str(audio), *pcm, "pipe:1"],
+                    # Declare WAV so FFmpeg cannot misprobe a short Take as another container.
+                    [*ffmpeg, "-f", "wav", "-i", str(audio), *pcm, "pipe:1"],
                     stdout=track,
                     check=True,
                 )
