@@ -16,7 +16,9 @@ Pass `resume=True` to `Conversion(...)` from the first session onward and use th
 
 ## Passage Review
 
-`conversion.pending_reviews` exposes each flagged passage and its recording at `review.take.audio`. Use `conversion.preview(path)` to write a listening copy. Call `conversion.approve_take(review.take)` to accept that recording or `conversion.replace_take(review.take, generate, transcribe)` to generate and check a replacement. Approval applies only to the selected recording.
+`conversion.pending_reviews` exposes each flagged passage and its recording at `review.take.audio`. Use `conversion.preview(path)` to write a listening copy. Call `conversion.approve_take(review.take)` to accept that recording or `conversion.replace_take(review.take, generate, transcribe)` to generate and check a replacement. Leave out `transcribe` to replace a Take without Whisper. Approval applies only to the selected recording.
+
+`take.passed` is the result of the Transcript Check alone. `take.silence` is the longest silence in the recording in seconds, and `take.long_silence` is true above the limit in the [usage guide](usage.md#convert-an-epub). Such a Take is retried without calling `should_retry`, then appears in `pending_reviews`. For a workspace made before this check, `take.silence` is `None` until `render` measures it, and `export` is blocked until then.
 
 ## Mastering
 

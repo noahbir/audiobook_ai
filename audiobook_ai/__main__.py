@@ -12,7 +12,7 @@ import wave
 
 from . import Conversion, VoiceCast, plan_voice_cast, read_chapters
 from .casting import PRESET_VOICES, preset_voice
-from .conversion import validate_retries
+from .conversion import Take, validate_retries
 from .dashboard import PlainDashboard, RichDashboard, make_dashboard
 from .drama import DramaSpeech
 from .higgs import HiggsSpeech, character_presets, reference_voices
@@ -47,7 +47,9 @@ def review_voice_cast(
     raise ValueError("Voice Cast approval was cancelled.")
 
 
-def review_passages(conversion: Conversion, preview: Path, ui: Dashboard | None = None) -> None:
+def review_passages(
+    conversion: Conversion, preview: Path, ui: Dashboard | None = None, *, retry: Callable[[Take], None],
+) -> None:
     ui = ui or PlainDashboard()
     reviews = conversion.pending_reviews
     for index, review in enumerate(reviews, 1):
@@ -55,7 +57,10 @@ def review_passages(conversion: Conversion, preview: Path, ui: Dashboard | None 
         heard = False
         while True:
             try:
-                action = input("Play Take, preview book, approve Take, or quit? [play/preview/approve/quit] ").strip().lower()
+                action = input(
+                    "Play Take, preview book, approve Take, retry with a new Take, or quit? "
+                    "[play/preview/approve/retry/quit] "
+                ).strip().lower()
             except (EOFError, KeyboardInterrupt):
                 action = "quit"
             if action == "quit":
@@ -65,6 +70,16 @@ def review_passages(conversion: Conversion, preview: Path, ui: Dashboard | None 
                     conversion.approve_take(review.take)
                     break
                 ui.note("Play the flagged Take before approving it.")
+            elif action == "retry":
+                ui.note("Recording a new Take.")
+                retry(review.take)
+                preview.unlink(missing_ok=True)
+                review = next((new for new in conversion.pending_reviews if new.number == review.number), None)
+                if review is None:
+                    ui.note("The new Take passed its checks.")
+                    break
+                ui.show_review(review, index, len(reviews))
+                heard = False
             elif action in {"play", "preview"}:
                 if action == "preview" and not preview.exists():
                     conversion.preview(preview)
@@ -166,7 +181,8 @@ def main() -> None:
                          help="Use Qwen3-TTS on CUDA (default), Higgs Audio V3 or Fish Audio Drama 3.")
     convert.add_argument("--voices", "--higgs-voices", type=Path, dest="voices",
                          help="Directory of reference WAVs and transcripts, for Higgs and Drama 3.")
-    convert.add_argument("--retries", type=int, default=1, help="Extra Takes per speech error (default 1).")
+    convert.add_argument("--retries", type=int, default=1,
+                         help="Extra Takes per speech error or long silence (default 1).")
     convert.add_argument("--pause-ms", type=int, default=0, help="Silence between passages in milliseconds (0–60000).")
     convert.add_argument("--loudness-lufs", type=float, help="Target integrated loudness in LUFS (-70 to -5).")
     checks = convert.add_mutually_exclusive_group(required=True)
@@ -218,7 +234,10 @@ def main() -> None:
             ui.stage("Review", "Passage Review")
             if conversion.pending_reviews:
                 with tempfile.TemporaryDirectory(dir=workspace) as directory, ui.paused():
-                    review_passages(conversion, Path(directory) / "preview.mp3", ui)
+                    review_passages(
+                        conversion, Path(directory) / "preview.mp3", ui,
+                        retry=lambda take: conversion.replace_take(take, generate, transcribe, retries=args.retries),
+                    )
             ui.stage("Export", "Mastering MP3")
             conversion.export(
                 args.output, require_transcript_check=not args.skip_transcript_check,

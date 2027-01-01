@@ -12,6 +12,7 @@ import wave
 from .casting import PRESET_VOICES, CastPlanner, CastingBlock, DialogueCue, VoiceCast, preset_voice
 from .epub import Chapter
 from .mastering import master_mp3
+from .silence import MAX_SILENCE, longest_silence
 from .speech import expected_speech, spoken_words
 from .tts import adapt_generator
 
@@ -35,11 +36,16 @@ def _audio_digest(audio: Path) -> str:
 @dataclass(frozen=True)
 class Take:
     transcript: str | None
-    passed: bool
+    passed: bool  # The Transcript Check alone. Silence is judged separately.
     audio: Path
     approved: bool = False
     digest: str = ""
     attempt: int = 1  # Which generation of the passage this is, so a replacement can use a new seed.
+    silence: float | None = None  # Longest silence in seconds, or None if saved before this was checked.
+
+    @property
+    def long_silence(self) -> bool:
+        return self.silence is not None and self.silence > MAX_SILENCE
 
     def intact(self) -> bool:
         return self.audio.is_file() and self.digest == _audio_digest(self.audio)
@@ -61,6 +67,8 @@ class PassageReview:
             reasons.append("Unresolved speaker")
         if self.take.transcript is not None and not self.take.passed:
             reasons.append("Possible speech error")
+        if self.take.long_silence:
+            reasons.append(f"Long silence ({self.take.silence:.0f} s)")
         return tuple(reasons)
 
 
@@ -287,7 +295,7 @@ class Conversion:
         return [take.audio for take in self._takes]
 
     def should_retry(self, passage: Passage, transcript: str) -> bool:
-        """Decide whether to re-record a failed check. Skipping keeps the review flag."""
+        """Decide whether to re-record a failed Transcript Check. Skipping keeps the review flag."""
         return True
 
     def render(
@@ -321,9 +329,20 @@ class Conversion:
             if on_progress is not None:
                 on_progress(Progress(stage, index + 1, total, self.passages[index], self._takes[index]))
 
+        measured = False
         for index, take in enumerate(self._takes):
             passage = self.passages[index]
-            if not take.intact():
+            intact = take.intact()
+            if intact and take.silence is None:
+                # Saved before silence was checked. The listener has already heard an approved Take.
+                checked = replace(take, silence=longest_silence(take.audio))
+                if checked.long_silence and not take.approved and retries:
+                    self.replace_take(take, generate, transcribe, retries=retries - 1, report=reporter(index))
+                    finished(index)
+                    continue
+                self._takes[index] = take = checked
+                measured = True
+            if not intact:
                 # The recording was lost rather than rejected, so repeat its attempt.
                 self._takes[index] = self._record(
                     passage, generate, transcribe, retries, report=reporter(index), attempt=take.attempt,
@@ -335,16 +354,20 @@ class Conversion:
                 if checked.transcript is None:
                     finished(index, "resumed")
                     continue
-                if not checked.passed and retries and self.should_retry(passage, checked.transcript):
+                # Whisper often invents words in silence, which must not undo an approval of that silence.
+                approved = take.approved and (checked.passed or checked.long_silence)
+                if not (checked.passed or approved) and retries and self.should_retry(passage, checked.transcript):
                     self.replace_take(take, generate, transcribe, retries=retries - 1, report=reporter(index))
                     finished(index)
                     continue
-                self._takes[index] = replace(checked, approved=take.approved and checked.passed)
+                self._takes[index] = replace(checked, approved=approved)
             else:
                 finished(index, "resumed")
                 continue
             self._save()
             finished(index)
+        if measured:
+            self._save()
         for index in range(len(self._takes), total):
             self._takes.append(self._record(self.passages[index], generate, transcribe, retries, report=reporter(index)))
             self._save()
@@ -413,15 +436,18 @@ class Conversion:
 
     def replace_take(
         self, take: Take, generate: Callable[..., None],
-        transcribe: Callable[[Path], str | None], *, retries: int = 1, report: Report | None = None,
+        transcribe: Callable[[Path], str | None] | None = None, *, retries: int = 1, report: Report | None = None,
     ) -> None:
-        """Replace only the selected recording, discarding its review decision."""
+        """Replace only the selected recording, discarding its review decision.
+
+        A transcriber must return a transcript, or the original recording is kept.
+        """
         validate_retries(retries)
         generate = adapt_generator(generate)
         index = self._takes.index(take)
         self._takes[index] = self._record(
-            self.passages[index], generate, transcribe, retries, require_check=True, report=report,
-            attempt=take.attempt + 1,
+            self.passages[index], generate, transcribe, retries, require_check=transcribe is not None,
+            report=report, attempt=take.attempt + 1,
         )
         self._save()
         take.audio.unlink(missing_ok=True)
@@ -434,7 +460,7 @@ class Conversion:
         transcript = transcribe(audio) if transcribe is not None else None
         expected = spoken_words(passage.expected_speech)
         passed = transcript is not None and bool(expected) and spoken_words(transcript) == expected
-        return Take(transcript, passed, audio, digest=digest, attempt=attempt)
+        return Take(transcript, passed, audio, digest=digest, attempt=attempt, silence=longest_silence(audio))
 
     def _record(
         self, passage: Passage, generate: Callable[..., None],
@@ -456,13 +482,15 @@ class Conversion:
                 if report is not None and transcribe is not None:
                     report("checking", reported)
                 take = self._check(passage, audio, transcribe, attempt)
-                if require_check and take.transcript is None:
+                retry = retries > 0 and (take.long_silence or (
+                    take.transcript is not None and not take.passed and self.should_retry(passage, take.transcript)
+                ))
+                if require_check and take.transcript is None and not retry:
                     raise ValueError("A replacement Take requires a Transcript Check.")
             except BaseException:
                 audio.unlink(missing_ok=True)
                 raise
-            if (take.transcript is None or take.passed or retries == 0
-                    or not self.should_retry(passage, take.transcript)):
+            if not retry:
                 return take
             audio.unlink()
             retries -= 1
@@ -478,6 +506,12 @@ class Conversion:
         if reviews := self.pending_reviews:
             pending = ", ".join(str(review.number) for review in reviews)
             raise ExportBlocked(f"Passage Review is pending for passages {pending}.")
+        unmeasured = [
+            str(number) for number, take in enumerate(self._takes, 1)
+            if take.silence is None and not take.approved
+        ]
+        if unmeasured:
+            raise ExportBlocked(f"Render again to check passages {', '.join(unmeasured)} for long silence.")
         if require_transcript_check:
             unchecked = [
                 str(number) for number, take in enumerate(self._takes, 1)
