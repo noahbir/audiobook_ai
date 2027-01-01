@@ -1,12 +1,16 @@
 from base64 import b64decode
+import io
 import json
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+import wave
 
+from audiobook_ai import Conversion
 from audiobook_ai.drama import DramaSpeech
+from audiobook_ai.epub import Chapter
 from audiobook_ai.higgs import HiggsSpeech
 
 
@@ -96,6 +100,106 @@ class VoiceProfileTest(unittest.TestCase):
         profile = json.loads((self.voices / "ryan.drama3.json").read_text(encoding="utf-8"))
         self.assertEqual((payload["seed"], payload["temperature"]), (profile["seed"], 1.0))
         self.assertEqual(json.loads((self.voices / "ryan.json").read_text(encoding="utf-8"))["temperature"], 0.6)
+
+
+class RetrySeedTest(unittest.TestCase):
+    """A rejected Take is recorded again with a new seed, so it does not simply repeat."""
+
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.voices = Path(temp.name) / "voices"
+        self.workspace = Path(temp.name) / "work"
+        self.voices.mkdir()
+        (self.voices / "ryan.wav").write_bytes(b"RIFF ryan reference")
+        (self.voices / "ryan.txt").write_text("I am Ryan.", encoding="utf-8")
+        recording = io.BytesIO()
+        with wave.open(recording, "wb") as audio:
+            audio.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
+            audio.writeframes(bytes(480))
+        connect = patch("http.client.HTTPConnection").start()
+        self.addCleanup(patch.stopall)
+        self.connection = connect.return_value
+        self.connection.getresponse.return_value = SimpleNamespace(status=200, read=recording.getvalue)
+
+    def open(self) -> Conversion:
+        return Conversion([Chapter(1, "One", ("Hello there.",))], [1], "ryan", self.workspace, resume=True)
+
+    def seeds(self) -> list[int | None]:
+        """Return the seeds requested since the last call."""
+        sent = [json.loads(call.args[2]).get("seed") for call in self.connection.request.call_args_list]
+        self.connection.request.reset_mock()
+        return sent
+
+    def test_each_retry_sends_a_new_reproducible_seed_and_keeps_the_profile(self) -> None:
+        for engine in (HiggsSpeech, DramaSpeech):
+            with self.subTest(engine.label):
+                speech = engine(self.voices)
+                profile = self.voices / f"ryan{engine.profile_suffix}"
+                seed = speech.profile("ryan")["seed"]
+                saved = profile.read_bytes()
+                for _ in range(2):
+                    conversion = Conversion([Chapter(1, "One", ("Hello there.",))], [1], "ryan", self.voices)
+                    conversion.render(speech, lambda audio: "wrong", retries=2)
+                    self.assertEqual(self.seeds(), [seed, seed + 1, seed + 2])
+                self.assertEqual(profile.read_bytes(), saved)
+
+    def test_replacements_never_resend_a_rejected_seed_even_after_a_restart(self) -> None:
+        speech = HiggsSpeech(self.voices)
+        seed = speech.profile("ryan")["seed"]
+        self.open().render(speech, lambda audio: "wrong", retries=1)
+        self.assertEqual(self.seeds(), [seed, seed + 1])
+
+        for rejected in (1, 2):
+            conversion = self.open()
+            conversion.replace_take(conversion.takes[0], speech, lambda audio: "wrong", retries=0)
+            self.assertEqual(self.seeds(), [seed + rejected + 1])
+
+        # A lost recording was not rejected, so its attempt is repeated.
+        conversion = self.open()
+        conversion.takes[0].audio.unlink()
+        conversion.render(speech, lambda audio: "Hello there.")
+        self.assertEqual(self.seeds(), [seed + 3])
+
+    def test_checking_a_saved_take_replaces_it_with_a_new_seed_in_an_old_workspace(self) -> None:
+        speech = HiggsSpeech(self.voices)
+        seed = speech.profile("ryan")["seed"]
+        self.open().render(speech)
+        checkpoint = self.workspace / "conversion.json"
+        state = json.loads(checkpoint.read_text())
+        del state["takes"][0]["attempt"]  # Workspaces saved before attempts were recorded.
+        checkpoint.write_text(json.dumps(state))
+        self.seeds()
+
+        self.open().render(speech, lambda audio: "wrong", retries=2)
+        self.assertEqual(self.seeds(), [seed + 1, seed + 2])
+
+    def test_checking_a_saved_replacement_remembers_its_attempt(self) -> None:
+        speech = HiggsSpeech(self.voices)
+        seed = speech.profile("ryan")["seed"]
+        self.open().render(speech)
+        checkpoint = self.workspace / "conversion.json"
+        state = json.loads(checkpoint.read_text())
+        state["takes"][0]["attempt"] = 3
+        checkpoint.write_text(json.dumps(state))
+        self.seeds()
+
+        self.open().render(speech, lambda audio: "wrong", retries=0)
+        conversion = self.open()
+        conversion.replace_take(conversion.takes[0], speech, lambda audio: "Hello there.")
+        self.assertEqual(self.seeds(), [seed + 3])
+
+    def test_retry_seed_stays_in_range_and_works_without_a_profile_seed(self) -> None:
+        speech = HiggsSpeech(self.voices)
+        profile = speech.profile("ryan")
+        for seed, expected in ((2**31 - 1, [2**31 - 1, 0, 1]), (None, [None, 1, 2])):
+            with self.subTest(seed=seed):
+                profile.pop("seed", None)
+                edited = profile if seed is None else {**profile, "seed": seed}
+                (self.voices / "ryan.json").write_text(json.dumps(edited), encoding="utf-8")
+                conversion = Conversion([Chapter(1, "One", ("Hello there.",))], [1], "ryan", self.voices)
+                conversion.render(speech, lambda audio: "wrong", retries=2)
+                self.assertEqual(self.seeds(), expected)
 
 
 if __name__ == "__main__":
