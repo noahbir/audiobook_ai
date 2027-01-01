@@ -10,7 +10,7 @@ from audiobook_ai import menu
 from audiobook_ai.__main__ import WhisperTranscriber, main, speech_backend
 from audiobook_ai.epub import Chapter
 from audiobook_ai.higgs import character_presets
-from audiobook_ai.menu import Menu, Settings, find_books, format_chapters, parse_chapters
+from audiobook_ai.menu import Menu, Settings, find_books, format_chapters, parse_chapters, source_id
 
 
 class MenuTests(unittest.TestCase):
@@ -35,18 +35,19 @@ class MenuTests(unittest.TestCase):
 
     def test_choices_become_cli_arguments(self) -> None:
         higgs = Settings(Path("My Book (Saga 1) -- Author.epub"), {2, 1}, folder=Path("books"))
+        book, b = source_id(Path("My Book (Saga 1) -- Author.epub")), source_id(Path("b.epub"))
         self.assertEqual(higgs.argv(), [
-            "convert", "My Book (Saga 1) -- Author.epub", "books/my-book-ch1-2-higgs-ryan.mp3",
+            "convert", "My Book (Saga 1) -- Author.epub", f"books/my-book-{book}-ch1-2-higgs-ryan.mp3",
             "--chapters", "1", "2", "--backend", "higgs", "--voice", "ryan",
             "--voices", "voices", "--skip-transcript-check",
         ])
         drama = Settings(Path("b.epub"), {1}, "drama3").argv()
-        self.assertEqual(drama[2], "b-ch1-drama3-ryan.mp3")
+        self.assertEqual(drama[2], f"b-{b}-ch1-drama3-ryan.mp3")
         self.assertEqual(drama[drama.index("--backend") + 1], "drama3")
         self.assertIn("--voices", drama)
         qwen = Settings(Path("b.epub"), {1}, "cuda", whisper_model=Path("m.bin"))
         self.assertEqual(qwen.argv(), [
-            "convert", "b.epub", "b-ch1-qwen-ryan.mp3", "--chapters", "1", "--backend", "cuda",
+            "convert", "b.epub", f"b-{b}-ch1-qwen-ryan.mp3", "--chapters", "1", "--backend", "cuda",
             "--voice", "ryan", "--whisper-model", "m.bin",
         ])
 
@@ -55,6 +56,50 @@ class MenuTests(unittest.TestCase):
         even = Settings(Path("b.epub"), set(range(2, 200, 2))).output.name
         self.assertLess(len(odd), 130)
         self.assertNotEqual(odd, even)
+
+    def test_different_sources_get_different_outputs_and_workspaces(self) -> None:
+        sources = [
+            self.root / "first/Book.epub", self.root / "second/Book.epub",
+            self.root / "Book -- edition A.epub", self.root / "Book -- edition B.epub",
+        ]
+        outputs = [Settings(source, {1}, "cuda", folder=self.root).output for source in sources]
+        self.assertEqual(len(set(outputs)), len(sources))
+        self.assertEqual(len({Path(f"{output}.work") for output in outputs}), len(sources))
+        for output in outputs:
+            self.assertRegex(output.name, r"^book-[0-9a-f]{8}-ch1-qwen-ryan\.mp3$")
+        workspace = Path(f"{outputs[0]}.work")
+        workspace.mkdir()
+        (workspace / "conversion.json").write_text("{}")
+        self.assertTrue(Settings(sources[0], {1}, "cuda", folder=self.root).resumes)
+        for other in sources[1:]:
+            self.assertFalse(Settings(other, {1}, "cuda", folder=self.root).resumes)
+
+    def test_the_same_source_and_options_keep_their_output(self) -> None:
+        (self.root / "books").mkdir()
+        absolute = self.root / "books" / "Book.epub"
+        first = Settings(absolute, {1, 2}, "drama3", characters=True, folder=self.root).output
+        self.assertEqual(Settings(absolute, {2, 1}, "drama3", characters=True, folder=self.root).output, first)
+        previous = Path.cwd()
+        os.chdir(self.root)
+        self.addCleanup(os.chdir, previous)
+        for spelling in ("books/Book.epub", "./books/../books/Book.epub"):
+            with self.subTest(spelling=spelling):
+                relative = Settings(Path(spelling), {1, 2}, "drama3", characters=True, folder=self.root)
+                self.assertEqual(relative.output, first)
+        self.assertNotEqual(Settings(absolute, {1, 2}, "drama3", folder=self.root).output, first)
+
+    def test_custom_outputs_are_kept_as_given(self) -> None:
+        old = self.root / "book-ch1-qwen-ryan.mp3"
+        settings = Settings(self.root / "Book.epub", {1}, "cuda", folder=self.root, custom_output=old)
+        self.assertEqual(settings.output, old)
+        self.assertEqual(settings.argv()[2], str(old))
+        self.assertFalse(settings.resumes)
+        Path(f"{old}.work").mkdir()
+        Path(f"{old}.work/conversion.json").write_text("{}")
+        self.assertTrue(settings.resumes)
+        settings.custom_output = None
+        self.assertNotEqual(settings.output, old)
+        self.assertFalse(settings.resumes)
 
     def test_missing_services_are_reported(self) -> None:
         settings = Settings(Path("b.epub"), {1}, voices=self.root)

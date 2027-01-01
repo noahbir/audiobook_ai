@@ -14,7 +14,20 @@ With the local Drama 3 setup in `.runtime`, `./start.sh` also starts Ollama, the
 
 Pick a book, its chapters, a speech engine (Higgs Audio V3, Fish Audio Drama 3 or Qwen3-TTS) and a narrator, then review the settings and choose Start. The book list shows EPUBs in the current folder and its immediate subfolders, and you can also type a path. In the chapter list, press Space to mark a chapter, `a` for all, or `r` to type a range such as `5-12`. The last screen warns you if something the conversion needs is missing, such as the Higgs server or Ollama. The menu does not start servers. The narrator reads the whole book unless you tick **Character voices** on that screen, which plans a Voice Cast with Ollama and asks you to choose a voice for each character.
 
-The output name includes the chapters, engine and narrator, so making the same choices again resumes that conversion. The menu also prints the equivalent `convert` command.
+The output name includes the book title, a short identifier for the EPUB, the chapters, engine and narrator, such as `book-1a2b3c4d-ch1-qwen-ryan.mp3`. The identifier comes from the EPUB's full path, so two books with the same title, or EPUBs with the same name in different folders, never share an MP3 or a saved workspace. Choosing the same EPUB and the same options again gives the same name, whether you pick the book from the list or type a relative or absolute path, so it resumes that conversion. Moving or renaming the EPUB gives it a new identifier. To keep working on the old conversion, use the old output path as described below. The menu also prints the equivalent `convert` command.
+
+To use a name of your own, select **Output** on the review screen and type a path. The menu uses it exactly as given. Leave it empty to go back to the automatic name.
+
+### Resume a conversion from an older version
+
+Older versions named menu outputs without the identifier, such as `book-ch1-qwen-ryan.mp3`, and kept progress in `book-ch1-qwen-ryan.mp3.work/`. The menu does not pick up those folders by itself, because that name could belong to any book with the same title. It also never moves, renames or overwrites them. To resume one, make the same choices for the same EPUB, then select **Output** and enter the old MP3 path, such as `books/book-ch1-qwen-ryan.mp3`. The review screen shows "resumes saved progress" when it finds the workspace. You can also take the `convert` command the menu prints and replace its output path with the old one:
+
+```bash
+python -m audiobook_ai convert "books/Book.epub" books/book-ch1-qwen-ryan.mp3 \
+  --chapters 1 --backend cuda --voice ryan --skip-transcript-check
+```
+
+The conversion checks that the workspace was made from the same chapter text, engine and voice options, and stops with "This workspace belongs to a different conversion" if it was not, so pointing at the wrong folder does not mix two books.
 
 ## Live dashboard
 

@@ -62,6 +62,11 @@ def format_chapters(numbers: Collection[int]) -> str:
     return ", ".join(str(first) if first == last else f"{first}-{last}" for first, last in runs)
 
 
+def source_id(source: Path) -> str:
+    """Identify an EPUB by its absolute path, so relative and absolute spellings agree."""
+    return sha256(str(source.expanduser().resolve()).encode()).hexdigest()[:8]
+
+
 def _listening(port: int) -> bool:
     try:
         with socket.create_connection(("127.0.0.1", port), timeout=0.3):
@@ -94,12 +99,15 @@ class Settings:
 
     @property
     def output(self) -> Path:
-        """Name each combination separately so its saved workspace can be resumed."""
+        """Name each combination separately so its saved workspace can be resumed.
+
+        The short source identifier keeps books with the same title apart.
+        """
         if self.custom_output is not None:
             return self.custom_output
         title = re.split(r" -- | \(", self.source.stem)[0]
         parts = [
-            title, "ch" + format_chapters(self.chapters),
+            title, source_id(self.source), "ch" + format_chapters(self.chapters),
             "qwen" if self.engine == "cuda" else self.engine, self.narrator, "cast" if self.characters else "",
         ]
         name = re.sub(r"[^\w]+", "-", " ".join(parts).lower()).strip("-")

@@ -60,7 +60,7 @@ python -m audiobook_ai convert example_data/alice-in-wonderland-chapter-1.epub a
 
 For your own book, run `python -m audiobook_ai chapters book.epub` to see the chapter numbers.
 
-To resume an interrupted conversion, run the same command again. Progress is kept in a folder next to the MP3, such as `alice.mp3.work/`, which you can delete when you are finished.
+To resume an interrupted conversion, run the same command again. Progress is kept in a folder next to the MP3, such as `alice.mp3.work/`, which you can delete when you are finished. To resume a menu conversion started before menu names included an EPUB identifier, see [Resume a conversion from an older version](docs/usage.md#resume-a-conversion-from-an-older-version).
 
 ## Speech engines
 
