@@ -8,6 +8,10 @@ Turn an English EPUB into an MP3 audiobook on your own computer. Pick the chapte
 
 You need an NVIDIA GPU on Linux, or on Windows through WSL 2.
 
+## Preview
+
+[Listen to a 40-second sample](https://github.com/noahbir/audiobook_ai/raw/master/example_data/alice-higgs-preview.mp3) (MP3): the opening of *Alice's Adventures in Wonderland*, AI-generated with Higgs Audio V3 and a cloned narrator voice.
+
 ## Set up on an NVIDIA PC
 
 1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/), FFmpeg with `libmp3lame`, and an NVIDIA driver. On Windows, install the driver on Windows and do everything else inside [WSL 2](https://docs.nvidia.com/cuda/wsl-user-guide/index.html).
