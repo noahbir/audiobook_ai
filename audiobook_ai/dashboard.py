@@ -119,6 +119,8 @@ class _Tracker:
         self.stage_index = STAGES.index(stage)
         self.title = title
         self.current = None
+        # Each stage (and each Render pass, such as a recast followed by rendering) counts its own items.
+        self.done = self.total = 0
 
     def batch(self, done: int, total: int) -> None:
         self.done, self.total = done, total
@@ -243,8 +245,6 @@ class RichDashboard(_Tracker):
     def stage(self, stage: str, title: str) -> None:
         self.set_stage(stage, title)
         self.message = ""
-        if stage in {"Review", "Export"}:
-            self.done, self.total = 0, 0
 
     def status(self, text: str) -> None:
         self.message = text

@@ -2,6 +2,7 @@ import io
 import json
 import math
 from pathlib import Path
+import re
 import struct
 import subprocess
 import sys
@@ -521,10 +522,15 @@ class ConversionTest(unittest.TestCase):
         ):
             with patch.object(sys, "argv", args):
                 main()
-            with patch.object(sys, "argv", [*args, "--recast"]), patch("builtins.input", side_effect=["Aiden", "yes"]):
+            with (
+                patch.object(sys, "argv", [*args, "--recast"]), patch("builtins.input", side_effect=["Aiden", "yes"]),
+                patch("sys.stdout", new_callable=io.StringIO) as recast_output,
+            ):
                 main()
             with patch.object(sys, "argv", args):
                 main()
+        counts = re.findall(r"^\[(\d+)/(\d+)\]", recast_output.getvalue(), re.MULTILINE)
+        self.assertEqual(counts, [("1", "2"), ("2", "2"), ("1", "2"), ("2", "2")])
         self.assertEqual([voice.lower() for _, voice in speech.requests], ["ryan", "ryan", "aiden", "aiden"])
         self.assertEqual(len(speech.checked), 4)
         self.assert_mp3_passage_order(2, [600, 750])
