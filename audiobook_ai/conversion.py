@@ -5,6 +5,7 @@ from dataclasses import asdict, dataclass, replace
 from hashlib import file_digest, sha256
 import json
 from pathlib import Path
+import re
 import tempfile
 from types import MappingProxyType
 import wave
@@ -87,16 +88,38 @@ class ExportBlocked(ValueError):
     """At least one selected passage lacks a take eligible for export."""
 
 
-def _passage_text(block: str, *, preserve_spacing: bool) -> Iterator[str]:
-    # Bound transcription input while keeping short paragraphs and headings intact.
-    while len(block) > 1200:
-        boundary = block.rfind(" ", 0, 1201)
-        if boundary < 0:
-            boundary = block.find(" ", 1200)
-            if boundary < 0:
+PASSAGE_LIMIT = 1200
+# Higgs skips words in longer passages. Provisional until measured on the PC (#21).
+HIGGS_PASSAGE_LIMIT = 500
+# Maximum passage characters per speech engine; add "drama3" here if it needs a lower limit.
+PASSAGE_LIMITS = {"higgs": HIGGS_PASSAGE_LIMIT}
+# A sentence ends with ., ! or ?, optionally followed by closing quotes or brackets, then whitespace.
+_SENTENCE_END = re.compile(r"[.!?][\"'”’»)\]]*(\s+)")
+
+
+def passage_limit(backend: str) -> int:
+    # Cloning backends are named "engine:voices".
+    return PASSAGE_LIMITS.get(backend.partition(":")[0], PASSAGE_LIMIT)
+
+
+def _passage_text(block: str, *, preserve_spacing: bool, limit: int = PASSAGE_LIMIT) -> Iterator[str]:
+    # Bound speech and transcription input while keeping short paragraphs and headings intact.
+    # Pack whole sentences up to the limit; cut inside a sentence only when it alone is too long.
+    while len(block) > limit:
+        end = rest = None
+        for match in _SENTENCE_END.finditer(block):
+            if match.start(1) > limit:
                 break
-        yield block[:boundary + int(preserve_spacing)]
-        block = block[boundary + 1:]
+            end, rest = match.start(1), match.end()
+        if end is None:
+            boundary = block.rfind(" ", 0, limit + 1)
+            if boundary < 0:
+                boundary = block.find(" ", limit)
+                if boundary < 0:
+                    break
+            end, rest = boundary, boundary + 1
+        yield block[:rest if preserve_spacing else end]
+        block = block[rest:]
     yield block
 
 
@@ -149,12 +172,14 @@ class Conversion:
             raise ValueError("An approved narrator voice is required.")
         self._workspace = workspace
         self._voices = voices
+        selected_chapters = [chapter for chapter in chapters if chapter.number in selected_numbers]
+        limit = passage_limit(backend)
         texts = (
             (chapter.number, text, index in chapter.heading_blocks
              if chapter.heading_blocks is not None else block == chapter.title)
-            for chapter in chapters if chapter.number in selected_numbers
+            for chapter in selected_chapters
             for index, block in enumerate(chapter.blocks)
-            for text in _passage_text(block, preserve_spacing=cast_planner is not None)
+            for text in _passage_text(block, preserve_spacing=cast_planner is not None, limit=limit)
         )
         self._blocks = tuple(
             CastingBlock(number, chapter, text, heading)
@@ -170,6 +195,9 @@ class Conversion:
         if self._checkpoint is not None:
             inputs = [backend, narrator_voice, cast_planner is not None, [asdict(block) for block in self._blocks]]
             self._identity = sha256(json.dumps(inputs).encode()).hexdigest()
+            # The same inputs before passage splitting, to explain a changed split on resume.
+            inputs[-1] = [[chapter.number, list(chapter.blocks)] for chapter in selected_chapters]
+            self._source = sha256(json.dumps(inputs).encode()).hexdigest()
             workspace.mkdir(parents=True, exist_ok=True)
             if self._checkpoint.exists():
                 self._restore()
@@ -187,6 +215,7 @@ class Conversion:
             return
         state = {
             "identity": self._identity,
+            "source": self._source,
             "narrator": self._cast.narrator,
             "characters": dict(self._cast.characters),
             "proposed": self._proposal is not None,
@@ -202,7 +231,16 @@ class Conversion:
     def _restore(self) -> None:
         state = json.loads(self._checkpoint.read_text())
         if state["identity"] != self._identity:
-            raise ValueError("This workspace belongs to a different conversion. Choose a new workspace.")
+            if state.get("source") == self._source:
+                raise ValueError(
+                    "This workspace was split into passages differently by an earlier version, so its Takes "
+                    "no longer match the text. Choose a new workspace, or delete this one to record again."
+                )
+            raise ValueError(
+                "This workspace belongs to a different conversion: the book, chapters, voice or speech engine "
+                "differ, or it was made by a version that split passages differently. Its Takes are kept "
+                "unchanged. Choose a new workspace, or delete this one to record again."
+            )
         self._cast = VoiceCast(state["narrator"], MappingProxyType(state["characters"]))
         self._proposal = self._cast if state["proposed"] else None
         self._cues = {

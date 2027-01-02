@@ -40,7 +40,7 @@ Convert the selected chapter titles, prose, and dialogue into Narration Passages
 ## Implementation Decisions
 
 - Preserve the exact wording and order of the selected chapter titles, prose, and dialogue as Source Text. Keep speaker and delivery cues separate. Derive Expected Speech for Transcript Checks, allowing ordinary spoken forms of written numbers and abbreviations. Keep Source Text available for Passage Review.
-- Use a Narration Passage as the unit of generation, checking, retry, and resume. Each passage covers a contiguous span of Source Text with one voice and a shared delivery. Assemble passages in Source Text order.
+- Use a Narration Passage as the unit of generation, checking, retry, and resume. Each passage covers a contiguous span of Source Text with one voice and a shared delivery. Split a paragraph over the speech engine's passage limit at sentence ends, and within a sentence only when that sentence alone is over the limit. Assemble passages in Source Text order.
 - Use the approved Narrator Voice consistently for narration and the assigned Character Voice consistently for each character's dialogue. Surface unresolved speaker assignments for Passage Review.
 - Record each retry as a new Take. Compare each generated Take's transcript with its Expected Speech. Flag possible speech errors that persist after automatic retries. Bind review decisions to the specific Take the listener heard and evaluate replacement Takes on their own merits.
 - Persist chapter analysis, voice assignments, lossless Takes, transcripts, and review decisions locally. Resume at passage boundaries and reuse completed work. A voice change regenerates and rechecks affected passages. A change to pause duration or loudness rebuilds the MP3 from existing Takes.

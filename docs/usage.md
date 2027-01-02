@@ -70,6 +70,8 @@ Repeat the same command to resume. For `book.mp3`, the CLI keeps the chapter ana
 
 The workspace records a SHA-256 digest for each WAV. Missing or altered recordings block approval and export. Resuming regenerates those passages with fresh checks and review decisions. Older workspaces without digests also need to regenerate their recordings.
 
+Long paragraphs are split into Narration Passages at sentence ends, packing whole sentences up to a limit: 500 characters for Higgs and 1,200 for the other engines. A sentence is cut at a space only when it alone is over the limit. The passages are part of the workspace, so a workspace made by a version that split passages differently does not resume. Conversion stops with a message and leaves the workspace unchanged. Choose a new `--workspace`, or delete the old one to record again.
+
 Use `--workspace PATH` to choose a different directory or reuse the same recordings for another output filename. Keep the original chapter selection, source wording, initial voice options and backend. Use a fresh workspace if you change the reference recordings in your voices directory. Keep this directory private and use it from one conversion at a time. You can remove it when you no longer need to resume or remaster the book.
 
 ## Passage Review

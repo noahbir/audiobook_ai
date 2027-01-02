@@ -75,7 +75,7 @@ To resume an interrupted conversion, run the same command again. Progress is kep
 | To | Do this |
 | --- | --- |
 | Give each character a voice | Install [Ollama](https://ollama.com/download), run `ollama pull qwen3.5:9b-q4_K_M`, then leave out `--voice` |
-| Check the recordings for mistakes | Install [whisper.cpp](https://github.com/ggml-org/whisper.cpp), then replace `--skip-transcript-check` with `--whisper-model PATH` |
+| Check the recordings for mistakes | Install [whisper.cpp](https://github.com/ggml-org/whisper.cpp), then replace `--skip-transcript-check` with `--whisper-model PATH`. Recommended for whole Higgs books, because Higgs can skip words |
 | Change voices in a checked conversion | Repeat the command with `--recast` |
 | Add pauses between passages | `--pause-ms 250` |
 | Set the loudness | `--loudness-lufs -20` |

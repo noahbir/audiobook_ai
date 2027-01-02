@@ -16,6 +16,50 @@ from audiobook_ai import Conversion, ExportBlocked, VoiceCast, plan_voice_cast, 
 from audiobook_ai.__main__ import main
 from audiobook_ai.epub import Chapter
 from audiobook_ai.casting import DialogueCue
+from audiobook_ai.conversion import (
+    HIGGS_PASSAGE_LIMIT, PASSAGE_LIMIT, PASSAGE_LIMITS, _passage_text, passage_limit,
+)
+
+
+class PassageSplitTest(unittest.TestCase):
+    def test_short_blocks_stay_whole(self) -> None:
+        block = "One sentence. Two sentences."
+        self.assertEqual(list(_passage_text(block, preserve_spacing=False, limit=len(block))), [block])
+
+    def test_long_blocks_split_at_sentence_ends_packing_whole_sentences(self) -> None:
+        block = "First one here. “Second, quoted!” Third (aside?)  Fourth ends."
+        self.assertEqual(list(_passage_text(block, preserve_spacing=False, limit=35)),
+                         ["First one here. “Second, quoted!”", "Third (aside?)  Fourth ends."])
+        self.assertEqual(list(_passage_text(block, preserve_spacing=False, limit=20)),
+                         ["First one here.", "“Second, quoted!”", "Third (aside?)", "Fourth ends."])
+
+    def test_only_an_over_long_sentence_is_cut_at_a_space(self) -> None:
+        block = "Short one. " + "word " * 10 + "end. Last."
+        self.assertEqual(list(_passage_text(block, preserve_spacing=False, limit=30)),
+                         ["Short one.", "word word word word word word", "word word word word end. Last."])
+
+    def test_preserved_spacing_reproduces_the_block(self) -> None:
+        block = "Alpha beta.  “Gamma!”\nDelta epsilon zeta eta theta iota kappa lambda. Mu? Nu."
+        for limit in (5, 12, 20, 40):
+            with self.subTest(limit=limit):
+                pieces = list(_passage_text(block, preserve_spacing=True, limit=limit))
+                self.assertGreater(len(pieces), 1)
+                self.assertEqual("".join(pieces), block)
+
+    def test_higgs_uses_a_lower_limit_than_other_engines(self) -> None:
+        self.assertEqual(passage_limit("higgs:/voices"), HIGGS_PASSAGE_LIMIT)
+        self.assertLess(HIGGS_PASSAGE_LIMIT, PASSAGE_LIMIT)
+        for backend in ("cuda", "drama3:/voices", ""):
+            with self.subTest(backend=backend):
+                self.assertEqual(passage_limit(backend), PASSAGE_LIMIT)
+        chapters = [Chapter(1, "Chapter 1", ("Chapter 1", ("Sentence number one. " * 40).strip()))]
+        with tempfile.TemporaryDirectory() as directory:
+            for backend, limit, count in (("higgs:voices", HIGGS_PASSAGE_LIMIT, 3), ("cuda", PASSAGE_LIMIT, 2)):
+                with self.subTest(backend=backend):
+                    passages = Conversion(chapters, [1], "ryan", Path(directory), backend=backend).passages
+                    self.assertEqual(len(passages), count)
+                    self.assertTrue(all(len(p.source_text) <= limit for p in passages))
+                    self.assertTrue(all(p.source_text.endswith(".") for p in passages[1:]))
 
 
 def write_epub(path: Path) -> None:
@@ -329,6 +373,21 @@ class ConversionTest(unittest.TestCase):
             with self.subTest(selected=selected, narrator=narrator, backend=backend):
                 with self.assertRaisesRegex(ValueError, "workspace"):
                     Conversion(source, selected, narrator, self.directory, resume=True, backend=backend)
+
+    def test_resume_explains_passages_split_differently_by_another_version(self) -> None:
+        chapters = [Chapter(1, "Chapter 1", ("Chapter 1", "A long sentence here. " * 30))]
+        Conversion(chapters, [1], "ryan", self.directory, resume=True, backend="higgs:voices")
+        with patch.dict(PASSAGE_LIMITS, {"higgs": PASSAGE_LIMIT}):
+            with self.assertRaisesRegex(ValueError, "split into passages differently.*new workspace"):
+                Conversion(chapters, [1], "ryan", self.directory, resume=True, backend="higgs:voices")
+        # A workspace saved before the split was recorded still stops with a clear message.
+        checkpoint = self.directory / "conversion.json"
+        state = json.loads(checkpoint.read_text())
+        del state["source"]
+        state["identity"] = "older version"
+        checkpoint.write_text(json.dumps(state))
+        with self.assertRaisesRegex(ValueError, "version that split passages differently.*new workspace"):
+            Conversion(chapters, [1], "ryan", self.directory, resume=True, backend="higgs:voices")
 
     def test_cli_reopens_completed_audio_without_loading_speech_again(self) -> None:
         args = [

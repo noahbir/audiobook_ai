@@ -28,6 +28,8 @@ The first time a voice is used, the CLI saves a voice profile next to its clip, 
 
 With `--voice ryan`, one narrator reads the whole book and Ollama is not needed. Without `--voice`, or with `--voice-cast`, Higgs and Drama 3 analyze the chapters and ask you to approve a voice per character. Each passage goes to the local server with one reference clip, its transcript and any delivery token. Use `--whisper-model models/ggml-base.en.bin` in place of `--skip-transcript-check` for the same checks as Qwen3-TTS.
 
+Higgs often skips words in long passages, so paragraphs are split into passages of at most 500 characters for Higgs, instead of the 1,200 used for the other engines. This limit is provisional until it has been measured (#21). Skipped words are silent in the MP3, so use `--whisper-model` rather than `--skip-transcript-check` for a whole Higgs book. Transcript Checks flag passages with missing words and retry them.
+
 ## Fish Audio Drama 3
 
 [Drama 3](https://huggingface.co/fishaudio/drama-3) is a 35B-parameter model that uses the same `voices` directory and cast approval as Higgs. It runs through [audio.cpp](https://github.com/0xShug0/audio.cpp/blob/main/docs/models/fish_drama3.md), which can read the model's experts from disk as needed, so the whole model does not have to fit in GPU memory. Check the model's license before using the recordings commercially.
